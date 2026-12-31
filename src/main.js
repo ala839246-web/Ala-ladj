@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { enhanceOperator, applyLegIK, setupGraphics, decorateMap } from "./upgrade.js?v=16";
+import { enhanceOperator, setupGraphics, decorateMap, loadSoldier, attachSoldier, updateSoldier } from "./upgrade.js?v=17";
 import { SoundEngine } from "./audio.js";
 import {
   createSandstoneTexture,
@@ -311,6 +311,7 @@ async function initAssets() {
     ]);
     operatorTemplates = opGltfs.map((g) => g.scene);
     operatorTemplates.forEach(enhanceOperator);
+    await loadSoldier(loader);
     akTemplate = rifleGltf.scene;
 
     muzzleFlash = new THREE.Mesh(
@@ -595,14 +596,14 @@ function buildEnemyEntity(idx, template, pos, maxHp, speed, isRemote = false) {
     else { armL.rotation.x = -0.35; armL.rotation.z = 0.0; }
   }
 
-  return {
+  return attachSoldier({
     id: idx, group, model, hpBar, legL, legR, kneeL, kneeR, upperBody, armL, armR, gunBaseY,
     weapon: eWeapon, gunModel, baseArmRX, gunBaseZ, flashTimer: 0, recoilKick: 0, flinchTimer: 0, stepAccum: 0,
     pos: group.position, targetPos: pos.clone(), targetYaw: 0,
     radius: 0.48, hp: maxHp, maxHp, alive: true, isRemote,
     speed, walkPhase: 0, strafeDir: Math.random() > 0.5 ? 1 : -1,
     strafeTimer: 1.5, shootTimer: 0.9 + Math.random() * 0.9,
-  };
+  });
 }
 
 function clearRoundEntities() {
@@ -1083,7 +1084,7 @@ function updateAdaptiveQuality(dt) {
   if (fpsTimer >= 1.0) {
     const fps = Math.round(fpsFrames / fpsTimer);
     fpsFrames = 0; fpsTimer = 0;
-    fpsBadge.textContent = `${fps} FPS · v16`;
+    fpsBadge.textContent = `${fps} FPS · v17`;
     if (fps < 36 && qualityLevel > 0) { qualityLevel--; renderer.setPixelRatio(0.9); renderer.setSize(window.innerWidth, window.innerHeight); }
   }
 }
@@ -1288,7 +1289,7 @@ function animate(now) {
       netTimer += dt;
       if (netTimer >= 0.05) { netTimer = 0; sendNet({ t: "pos", x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw + Math.PI }); }
     }
-    if (!roundTransition) { updateEnemies(dt); enemies.forEach(applyLegIK); }
+    if (!roundTransition) { updateEnemies(dt); enemies.forEach((e) => updateSoldier(e, dt)); }
     updateGrenades(dt); drawRadar();
   }
 

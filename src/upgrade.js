@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
@@ -100,7 +101,9 @@ export function setupGraphics(renderer, scene, sun) {
 }
 
 // ===== الخرائط: حاويات + أكياس رمل + حصى (Instancing) =====
-export function decorateMap({ group, colliders, meshes }, stage) {
+export function decorateMap(built, stage) {
+  const { group, colliders, meshes } = built;
+  buildStreets(built);
   const mat = (color, roughness, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
   const colors = [0x9b3b2e, 0x2f5d8a, 0x4d6b45];
   const box = new THREE.BoxGeometry(6, 2.6, 2.4), rib = new THREE.BoxGeometry(0.12, 2.4, 2.5);
@@ -142,4 +145,73 @@ export function decorateMap({ group, colliders, meshes }, stage) {
     colliders.push(new THREE.Box3(new THREE.Vector3(x - 2, 0, z - 0.25), new THREE.Vector3(x + 2, 1.15, z + 0.25)));
   });
   group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !o.name.startsWith("floor")) o.castShadow = true; if (o.isMesh) o.receiveShadow = true; });
+}
+
+// ===== جندي GLB بهيكل عظمي وحركات حقيقية =====
+let soldierGltf = null;
+export async function loadSoldier(loader) {
+  soldierGltf = await loader.loadAsync("./assets/models/soldier.glb");
+}
+const TINTS = [0xffffff, 0xd9b38c, 0x9fb4d0, 0xa9c08a, 0xc79a9a];
+export function attachSoldier(e) {
+  if (!soldierGltf) return e;
+  const body = cloneSkinned(soldierGltf.scene);
+  body.traverse((o) => {
+    if (!o.isMesh) return;
+    o.material = o.material.clone(); o.material.color.setHex(TINTS[e.id % TINTS.length]);
+    o.castShadow = true; o.frustumCulled = false;
+  });
+  const pivot = new THREE.Group(), mixer = new THREE.AnimationMixer(body);
+  body.rotation.y = Math.PI; // المجسم ينظر للخلف أصلاً
+  pivot.add(body);
+  const clip = (name) => mixer.clipAction(THREE.AnimationClip.findByName(soldierGltf.animations, name));
+  const idle = clip("Idle"), run = clip("Run");
+  idle.play(); run.play(); run.setEffectiveWeight(0);
+  e.model.visible = false;
+  e.gunModel.position.set(0.18, 1.25, 0.3); pivot.add(e.gunModel);
+  e.group.add(pivot);
+  e.soldier = { pivot, mixer, idle, run, blend: 0, last: e.pos.clone() };
+  return e;
+}
+export function updateSoldier(e, dt) {
+  const s = e.soldier;
+  if (!s || !e.alive) return;
+  const moving = Math.hypot(e.pos.x - s.last.x, e.pos.z - s.last.z) > 0.002;
+  s.last.copy(e.pos);
+  s.blend = THREE.MathUtils.lerp(s.blend, moving ? 1 : 0, Math.min(1, dt * 10));
+  s.run.setEffectiveWeight(s.blend); s.idle.setEffectiveWeight(1 - s.blend);
+  s.pivot.rotation.y = e.model.rotation.y;
+  s.mixer.update(dt);
+}
+
+// ===== إعادة تصميم الساحة: شوارع مبلطة + أعمدة إنارة + حواجز =====
+export function buildStreets({ group, colliders, meshes }) {
+  const c = document.createElement("canvas"); c.width = c.height = 128;
+  const x = c.getContext("2d");
+  x.fillStyle = "#55504a"; x.fillRect(0, 0, 128, 128);
+  for (let r = 0; r < 4; r++) for (let k = -1; k < 4; k++) {
+    x.fillStyle = `hsl(32,10%,${48 + Math.random() * 14}%)`;
+    x.fillRect(k * 32 + (r % 2) * 16 + 2, r * 32 + 2, 28, 28);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 40); tex.colorSpace = THREE.SRGBColorSpace;
+  const paving = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
+  const pole = new THREE.MeshStandardMaterial({ color: 0x23282e, metalness: 0.8, roughness: 0.35 });
+  const lamp = new THREE.MeshBasicMaterial({ color: 0xffe2a0 });
+  const concrete = new THREE.MeshStandardMaterial({ color: 0xc4c0b6, roughness: 0.9 });
+  const add = (geo, m, px, py, pz) => { const o = new THREE.Mesh(geo, m); o.position.set(px, py, pz); group.add(o); return o; };
+  [-18, -6, 6, 18].forEach((v, i) => {
+    const road = new THREE.PlaneGeometry(2.6, 64).rotateX(-Math.PI / 2);
+    add(road, paving, v, 0.02 + i * 0.001, 0).receiveShadow = true;
+    add(road, paving, 0, 0.026 + i * 0.001, v).rotation.y = Math.PI / 2;
+  });
+  [-18, -6, 6, 18].forEach((px) => [-18, 6].forEach((pz) => {
+    add(new THREE.CylinderGeometry(0.07, 0.1, 4.4, 8), pole, px + 1.15, 2.2, pz + 1.15).castShadow = true;
+    add(new THREE.SphereGeometry(0.22, 12, 8), lamp, px + 1.15, 4.55, pz + 1.15);
+  }));
+  [[0, -6], [0, 18], [-18, 0], [18, 0]].forEach(([px, pz]) => {
+    const b = add(new RoundedBoxGeometry(1.5, 1, 0.5, 3, 0.15), concrete, px, 0.5, pz);
+    b.castShadow = b.receiveShadow = true; meshes.push(b); b.updateMatrixWorld(true);
+    colliders.push(new THREE.Box3().setFromObject(b));
+  });
 }
