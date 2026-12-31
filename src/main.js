@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { enhanceOperator, setupGraphics, decorateMap, loadSoldier, attachSoldier, updateSoldier, createPreview } from "./upgrade.js?v=18";
+import { enhanceOperator, setupGraphics, decorateMap, loadSoldier, attachSoldier, updateSoldier, createPreview, LANDMARKS, drawTopView } from "./upgrade.js?v=19";
 import { SoundEngine } from "./audio.js";
 import {
   createSandstoneTexture,
@@ -9,7 +9,7 @@ import {
   createDoorTexture,
   getOperatorSkinPack,
 } from "./textures.js";
-import { STAGE_THEMES, buildStageMap } from "./maps.js?v=18";
+import { STAGE_THEMES, buildStageMap } from "./maps.js?v=19";
 import { loadRealSky, loadPBR, createContactShadow } from "./realism.js";
 import { WEAPONS, GRENADE_SHOP, ENEMY_WEAPONS, buildWeaponViewmodel, buildEnemyWeaponModel } from "./weapons.js";
 
@@ -167,7 +167,8 @@ function equipSlot(slotName) {
   if (activeWeaponMesh) viewmodel.remove(activeWeaponMesh);
   const w = curWeapon();
   activeWeaponMesh = buildWeaponViewmodel(w.id, akTemplate);
-  if (camera.aspect < 1) { activeWeaponMesh.position.x -= 0.12; activeWeaponMesh.position.y += 0.02; activeWeaponMesh.scale.multiplyScalar(0.85); }
+  activeWeaponMesh.userData.base = [activeWeaponMesh.position.x, activeWeaponMesh.scale.x];
+  fitWeapon();
   viewmodel.add(activeWeaponMesh);
   showPreview();
   ensureMag(w.id);
@@ -183,6 +184,14 @@ function equipSlot(slotName) {
 
 // --- Shop Menu ---
 let currentShopCat = "rifles";
+function fitWeapon() {
+  const b = activeWeaponMesh?.userData.base;
+  if (!b) return;
+  const tall = window.innerWidth < window.innerHeight;
+  activeWeaponMesh.position.x = b[0] - (tall ? 0.12 : 0);
+  activeWeaponMesh.scale.setScalar(b[1] * (tall ? 0.85 : 1));
+}
+window.addEventListener("resize", fitWeapon);
 function renderShop() {
   document.getElementById("shop-money").textContent = `$${player.money}`;
   const container = document.getElementById("shop-items");
@@ -248,6 +257,24 @@ slotPistolBtn.addEventListener("click", () => equipSlot("pistol"));
 slotMeleeBtn.addEventListener("click", () => equipSlot("melee"));
 
 // --- Stage & Character Select UI ---
+const stageMapCv = document.createElement("canvas");
+stageMapCv.width = stageMapCv.height = 260;
+stageMapCv.style.cssText = "display:block;margin:6px auto;border-radius:10px;max-width:100%";
+function showStage(st) {
+  const el = document.getElementById("stage-preview");
+  const guns = [...new Set(Array.from({ length: st.count }, (_, i) => ENEMY_WEAPONS[(i + st.id - 1) % ENEMY_WEAPONS.length].name))].join("، ");
+  el.textContent = `المرحلة ${st.id}: ${st.name} · المعلم: ${LANDMARKS[st.id - 1]} · ${st.count} أعداء (صحة ${st.hp}) · أسلحتهم: ${guns}`;
+  el.after(stageMapCv);
+  if (!textures) return;
+  const built = buildStageMap(st.id, textures);
+  decorateMap(built, st.id);
+  drawTopView(stageMapCv, built, st.id);
+}
+function goLandscape() {
+  const p = document.documentElement.requestFullscreen?.();
+  Promise.resolve(p).then(() => screen.orientation?.lock?.("landscape")).catch(() => {});
+}
+for (const id of ["start-btn", "restart-btn", "btn-host", "btn-join"]) document.getElementById(id).addEventListener("click", goLandscape);
 function showPreview() {
   if (preview) preview(selectedCharIdx, buildEnemyWeaponModel(curWeapon().id));
 }
@@ -266,6 +293,8 @@ STAGE_THEMES.forEach((st) => {
     selectedStage = st.id;
     stageGridEl.querySelectorAll(".stage-btn").forEach((x) => x.classList.remove("active"));
     b.classList.add("active");
+    showStage(st);
+    return;
     stagePreviewEl.textContent = `المرحلة ${st.id}: ${st.name} (${st.count} أعداء · خريطة WFC جديدة)`;
   };
   stageGridEl.appendChild(b);
@@ -1100,7 +1129,7 @@ function updateAdaptiveQuality(dt) {
   if (fpsTimer >= 1.0) {
     const fps = Math.round(fpsFrames / fpsTimer);
     fpsFrames = 0; fpsTimer = 0;
-    fpsBadge.textContent = `${fps} FPS · v18`;
+    fpsBadge.textContent = `${fps} FPS · v19`;
     if (fps < 36 && qualityLevel > 0) { qualityLevel--; renderer.setPixelRatio(0.9); renderer.setSize(window.innerWidth, window.innerHeight); }
   }
 }

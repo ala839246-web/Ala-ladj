@@ -168,6 +168,7 @@ export function buildStageMap(stageNum, textures, matsOut) {
     for (let c = 0; c < cols; c++) {
       const cx = startX + c * cell;
       const cz = startZ + r * cell;
+      if (r === (rows - 1) / 2 && c === r) continue; // مساحة للمعلم
       const t = grid[r][c];
 
       if (t === T_HOUSE) {

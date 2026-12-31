@@ -228,7 +228,7 @@
         <button class="diff-btn" data-diff="pro">محترف</button>
       </div>
 
-      <div class="picker-label" style="margin-top:2px;">اختر الساحة (10 خرائط WFC مختلفة):</div>
+      <div class="picker-label" style="margin-top:2px;">اختر الساحة (15 خريطة WFC مختلفة):</div>
       <div class="stage-grid" id="stage-grid"></div>
       <div id="stage-preview">المرحلة 1: ساحة Dust2</div>
 
@@ -291,6 +291,8 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=18"></script>
+  <script type="module" src="./src/main.js?v=19"></script>
+<div id="rotate">أدر الهاتف على جنبه للعب</div>
+<style>#start-screen,#shop-screen,#mp-screen,#end-screen{overflow-y:auto;justify-content:safe center;touch-action:pan-y}#start-screen>*,#shop-screen>*,#mp-screen>*,#end-screen>*{flex-shrink:0}#rotate{display:none}@media (orientation:portrait){body:has(#hud:not(.hidden)) #rotate{display:flex;position:fixed;inset:0;z-index:999;background:#0b0f14;color:#fbbf24;align-items:center;justify-content:center;font-size:24px;font-weight:800}}</style>
 </body>
 </html>

@@ -130,6 +130,8 @@ export function decorateMap(built, stage) {
     d.position.set((Math.random() - 0.5) * 66, 0.02, (Math.random() - 0.5) * 66);
     d.rotation.set(Math.random() * 3, Math.random() * 3, 0); d.scale.setScalar(0.4 + Math.random());
   });
+  const kind = treeKind(stage);
+  if (kind === "palm") {
   // نخيل خلف الأسوار
   const spot = (i) => { const t = -33 + (i % 7) * 11; return [[t, -38], [38, t], [-t, 38], [-38, -t]][Math.floor(i / 7)]; };
   scatter(new THREE.CylinderGeometry(0.22, 0.4, 11, 8), mat(0x7a5a3a, 1), 28, (i) => { const [x, z] = spot(i); d.position.set(x * k, 5.5, z * k); });
@@ -137,6 +139,13 @@ export function decorateMap(built, stage) {
   scatter(leaf, mat(0x3f7a35, 0.8), 196, (i) => {
     const [x, z] = spot(Math.floor(i / 7)); d.position.set(x * k, 11, z * k); d.rotation.set(0, (i % 7) * 0.9, -0.3, "YXZ");
   });
+  }
+  if (kind === "pine") {
+    const at = (i) => { const t = -33 + (i % 7) * 11; const [x, z] = [[t, -38], [38, t], [-t, 38], [-38, -t]][Math.floor(i / 7)]; d.position.x = x * k; d.position.z = z * k; };
+    scatter(new THREE.ConeGeometry(2.6, 9, 9), mat(0x2f5a3a, 0.9), 28, (i) => { at(i); d.position.y = 9; });
+    scatter(new THREE.CylinderGeometry(0.4, 0.5, 5, 8), mat(0x5a3b25, 1), 28, (i) => { at(i); d.position.y = 2.5; });
+  }
+  buildLandmark(built, stage);
   [[-20, -13], [20, -13]].forEach(([x, z]) => {
     const bags = scatter(new RoundedBoxGeometry(0.8, 0.3, 0.45, 3, 0.14), mat(0xa8946a, 1), 14, (i) => {
       const row = i < 5 ? 0 : i < 9 ? 1 : i < 12 ? 2 : 3, col = i - [0, 5, 9, 12][row];
@@ -263,4 +272,47 @@ export function createPreview(anchor) {
     e = attachSoldier({ id, group: new THREE.Group(), model: new THREE.Group(), gunModel: gun, pos: new THREE.Vector3() });
     scene.add(e.group);
   };
+}
+
+// ===== معلم مميز لكل مرحلة =====
+export const LANDMARKS = ["نافورة", "برج مراقبة", "هرم مدرّج", "أعمدة ثلجية", "قوس السوق", "رافعة الميناء", "حصن حجري", "خزانات المختبر", "مسلّة الواحة", "حلبة النار", "برج المطار", "أنقاض المدينة", "صخور الغابة", "جبل الحاويات", "منارة الليل"];
+const TREES = ["palm", "none", "palm", "pine", "palm", "none", "pine", "none", "palm", "none", "none", "none", "pine", "pine", "palm"];
+export function treeKind(stage) { return TREES[stage - 1] || "palm"; }
+function buildLandmark({ group, colliders, meshes }, stage) {
+  const put = (color, sx, sy, sz, x, y, z) => {
+    const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), new THREE.MeshStandardMaterial({ color, roughness: 0.7 }));
+    o.position.set(x, y, z); o.name = "landmark"; group.add(o); meshes.push(o); o.updateMatrixWorld(true);
+    colliders.push(new THREE.Box3().setFromObject(o));
+  };
+  const four = (f) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => f(a * 3, b * 3));
+  [
+    () => { put(0x9aa7ad, 6, 0.8, 6, 0, 0.4, 0); put(0x3aa0d8, 4.6, 0.2, 4.6, 0, 0.9, 0); put(0xd8d0bd, 1, 3, 1, 0, 2.3, 0); },
+    () => { four((x, z) => put(0x6b4a2e, 0.5, 6, 0.5, x, 3, z)); put(0x8f5b3c, 7, 0.4, 7, 0, 6.2, 0); put(0x5a3b25, 4, 2, 4, 0, 7.4, 0); },
+    () => { for (let i = 0; i < 5; i++) put(0x8da088, 9 - i * 1.7, 1, 9 - i * 1.7, 0, 0.5 + i, 0); },
+    () => { four((x, z) => put(0xbfe6ff, 1.2, 5, 1.2, x, 2.5, z)); put(0xffffff, 2.4, 2.4, 2.4, 0, 1.2, 0); },
+    () => { put(0xc4854f, 1.4, 5, 1.4, -3.5, 2.5, 0); put(0xc4854f, 1.4, 5, 1.4, 3.5, 2.5, 0); put(0xa83232, 9, 1.2, 1.8, 0, 5.6, 0); },
+    () => { put(0xe0a81e, 1.2, 11, 1.2, -2, 5.5, 0); put(0xe0a81e, 11, 0.8, 0.8, 2, 11, 0); put(0x2f5d8a, 3, 2, 2, 6, 1, 0); },
+    () => { four((x, z) => put(0x6d7075, 2.2, 6, 2.2, x, 3, z)); put(0x8c8f94, 3.8, 2, 0.8, 0, 1, -3); put(0x8c8f94, 3.8, 2, 0.8, 0, 1, 3); },
+    () => { four((x, z) => { put(0xdfe7ee, 2.4, 4, 2.4, x, 2, z); put(0x2dd4a0, 2.5, 0.4, 2.5, x, 3, z); }); },
+    () => { put(0xb98a5a, 4, 1, 4, 0, 0.5, 0); put(0xd9a774, 1.6, 9, 1.6, 0, 5.5, 0); put(0xffd24a, 1, 1, 1, 0, 10.5, 0); },
+    () => { four((x, z) => { put(0x2a1a18, 1.4, 1.4, 1.4, x, 0.7, z); put(0xff5a1f, 0.8, 1.2, 0.8, x, 2, z); }); },
+    () => { put(0xd9d4c7, 3, 9, 3, 0, 4.5, 0); put(0x35607a, 5, 2, 5, 0, 10, 0); put(0xc0392b, 0.3, 3, 0.3, 0, 12.5, 0); },
+    () => { put(0x8d8a86, 1, 5, 6, -3, 2.5, 0); put(0x77736f, 4, 2.4, 1, 1, 1.2, -3); put(0x6a6663, 2.5, 1.2, 2.5, 2.5, 0.6, 2); },
+    () => { put(0x6f7568, 4, 3, 3.4, -1, 1.5, 0); put(0x80877a, 2.6, 4.4, 2.6, 2, 2.2, 1); put(0x5d6357, 2, 1.4, 2, 0, 0.7, -3); },
+    () => { put(0x9b3b2e, 7, 2.6, 2.4, 0, 1.3, -2); put(0x2f5d8a, 7, 2.6, 2.4, 0, 1.3, 2); put(0x4d6b45, 2.4, 2.6, 7, 0, 3.9, 0); },
+    () => { put(0xe8e8e8, 2.6, 8, 2.6, 0, 4, 0); put(0xd33a2f, 2.7, 1.4, 2.7, 0, 5, 0); put(0xfff3a0, 1.8, 1.8, 1.8, 0, 9, 0); },
+  ][(stage - 1) % 15]();
+}
+
+// ===== خريطة مصغّرة من الأعلى =====
+export function drawTopView(cv, built, stage) {
+  const x = cv.getContext("2d"), n = cv.width, k = n / (built.half * 2);
+  const hex = (h) => "#" + new THREE.Color(h).getHexString();
+  x.fillStyle = hex(built.theme.floor === 0xffffff ? 0xc9b48a : built.theme.floor); x.fillRect(0, 0, n, n);
+  built.colliders.forEach((b) => {
+    x.fillStyle = b.max.y > 5 ? "#2b2f36" : "#6b4a2e";
+    x.fillRect((b.min.x + built.half) * k, (b.min.z + built.half) * k, (b.max.x - b.min.x) * k, (b.max.z - b.min.z) * k);
+  });
+  x.fillStyle = "#e11d48"; built.spawns.forEach((p) => { x.beginPath(); x.arc((p.x + built.half) * k, (p.z + built.half) * k, 4, 0, 7); x.fill(); });
+  x.strokeStyle = "#ffd24a"; x.lineWidth = 3; x.strokeRect(n / 2 - 5 * k, n / 2 - 5 * k, 10 * k, 10 * k);
 }
