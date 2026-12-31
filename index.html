@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1419" />
+  <title>CS 1.6 Mobile 3D — WFC Edition</title>
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0d1117; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff; touch-action: none; }
+    canvas#game-canvas { display: block; width: 100%; height: 100%; }
+
+    #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+    .hidden { display: none !important; }
+
+    #topbar {
+      position: absolute; top: env(safe-area-inset-top, 10px); left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 10px;
+      background: rgba(12, 16, 22, 0.78); border: 1px solid rgba(255,255,255,0.16);
+      padding: 6px 14px; border-radius: 14px; font-weight: 700; font-size: 12px; white-space: nowrap;
+    }
+    .score-ct { color: #58a6ff; font-size: 16px; }
+    .score-t { color: #f85149; font-size: 16px; }
+    #round-info { color: #f2c94c; font-size: 12px; }
+
+    #fps-badge {
+      position: absolute; top: env(safe-area-inset-top, 10px); right: 10px;
+      background: rgba(0,0,0,0.55); padding: 4px 8px; border-radius: 8px;
+      font-size: 11px; color: #9ee09e; direction: ltr;
+    }
+    #money-btn {
+      position: fixed; top: calc(env(safe-area-inset-top, 10px) + 46px); right: 10px;
+      pointer-events: auto; z-index: 18; border: 1px solid rgba(74,222,128,0.5);
+      background: rgba(15, 23, 42, 0.86); color: #4ade80; font-weight: 800; font-size: 12px;
+      padding: 6px 12px; border-radius: 10px; cursor: pointer;
+    }
+
+    #radar {
+      position: absolute; top: env(safe-area-inset-top, 10px); left: 10px;
+      width: 86px; height: 86px; border-radius: 50%;
+      background: rgba(10, 20, 16, 0.72); border: 2px solid rgba(110, 231, 183, 0.5);
+    }
+
+    #killfeed {
+      position: absolute; top: 88px; right: 10px;
+      display: flex; flex-direction: column; gap: 4px; align-items: flex-end; font-size: 11px;
+    }
+    .kill-item { background: rgba(12,16,22,0.8); padding: 3px 8px; border-radius: 6px; border-right: 3px solid #f2c94c; }
+    .kill-item.hs { border-right-color: #ff4d4f; color: #ffd6d6; }
+
+    #crosshair { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 26px; height: 26px; transition: transform 0.06s ease; }
+    #crosshair span { position: absolute; background: #4ade80; box-shadow: 0 0 3px #000; }
+    #crosshair .ch-top { width: 2px; height: 7px; left: 50%; top: 0; transform: translateX(-50%); }
+    #crosshair .ch-bot { width: 2px; height: 7px; left: 50%; bottom: 0; transform: translateX(-50%); }
+    #crosshair .ch-lft { height: 2px; width: 7px; top: 50%; left: 0; transform: translateY(-50%); }
+    #crosshair .ch-rgt { height: 2px; width: 7px; top: 50%; right: 0; transform: translateY(-50%); }
+    #crosshair .ch-dot { width: 2px; height: 2px; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #fff; }
+
+    #scope-overlay {
+      position: fixed; inset: 0; z-index: 8; pointer-events: none;
+      background: radial-gradient(circle, transparent 28%, rgba(0,0,0,0.96) 52%);
+    }
+    #scope-overlay::before, #scope-overlay::after { content: ""; position: absolute; background: rgba(0,0,0,0.85); }
+    #scope-overlay::before { left: 0; right: 0; top: 50%; height: 1.5px; }
+    #scope-overlay::after { top: 0; bottom: 0; left: 50%; width: 1.5px; }
+
+    #hitmarker { position: absolute; top: 50%; left: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%) rotate(45deg); opacity: 0; transition: opacity 0.08s ease; }
+    #hitmarker::before, #hitmarker::after { content: ""; position: absolute; background: #fff; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+    #hitmarker::before { width: 2px; height: 20px; }
+    #hitmarker::after { height: 2px; width: 20px; }
+    #hitmarker.hs::before, #hitmarker.hs::after { background: #ff3b30; }
+
+    #damage-flash { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(circle, transparent 45%, rgba(220,38,38,0.55) 100%); opacity: 0; transition: opacity 0.12s ease; z-index: 9; }
+
+    /* Quick weapon switch row + status bar */
+    #slot-bar {
+      position: fixed; bottom: calc(env(safe-area-inset-bottom, 8px) + 46px); left: 50%; transform: translateX(-50%);
+      display: flex; gap: 6px; z-index: 18; pointer-events: auto;
+    }
+    .slot-btn {
+      background: rgba(15, 23, 42, 0.78); color: #cbd5e1; border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 8px; padding: 4px 10px; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .slot-btn.active { background: #f59e0b; color: #0b0f14; border-color: #fbbf24; }
+
+    #status-bar {
+      position: absolute; bottom: calc(env(safe-area-inset-bottom, 8px) + 8px); left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 12px;
+      background: rgba(12, 16, 22, 0.8); border: 1px solid rgba(255,255,255,0.14);
+      padding: 6px 14px; border-radius: 14px; font-weight: 700; font-size: 13px; direction: ltr;
+    }
+    #hp-val { color: #4ade80; }
+    #ammo-val { color: #fbbf24; }
+    #grenade-val { color: #60a5fa; }
+
+    /* Touch Controls */
+    #touch-controls { position: fixed; inset: 0; z-index: 15; pointer-events: none; }
+    #look-zone { position: fixed; top: 0; right: 0; width: 58%; height: 100%; pointer-events: auto; }
+    #joy-zone { position: fixed; bottom: 0; left: 0; width: 42%; height: 60%; pointer-events: auto; }
+    #joy-base { position: absolute; bottom: 72px; left: 20px; width: 110px; height: 110px; border-radius: 50%; background: rgba(255,255,255,0.10); border: 2px solid rgba(255,255,255,0.28); pointer-events: none; }
+    #joy-stick { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255,255,255,0.72); }
+
+    .act-btn { position: fixed; pointer-events: auto; border: none; border-radius: 50%; color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(0,0,0,0.45); }
+    .act-btn:active { transform: scale(0.92); }
+    #btn-fire { right: 16px; bottom: 82px; width: 80px; height: 80px; font-size: 14px; background: radial-gradient(circle, rgba(239,68,68,0.95), rgba(185,28,28,0.9)); border: 2px solid rgba(255,255,255,0.42); }
+    #btn-jump { right: 104px; bottom: 86px; width: 50px; height: 50px; font-size: 11px; background: rgba(245,158,11,0.88); }
+    #btn-reload { right: 104px; bottom: 144px; width: 48px; height: 48px; font-size: 10px; background: rgba(59,130,246,0.88); }
+    #btn-ads { right: 24px; bottom: 170px; width: 50px; height: 50px; font-size: 10px; background: rgba(16,185,129,0.84); }
+    #btn-grenade { right: 86px; bottom: 200px; width: 46px; height: 46px; font-size: 10px; background: rgba(139,92,246,0.86); }
+
+    /* Overlays */
+    .overlay {
+      position: fixed; inset: 0; z-index: 30;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: radial-gradient(circle at center, rgba(15,23,42,0.90), rgba(5,8,12,0.97));
+      padding: 16px; text-align: center; gap: 8px; overflow-y: auto;
+    }
+    .overlay h1 { font-size: 24px; color: #f2c94c; }
+    .picker-card {
+      background: rgba(20, 28, 40, 0.92); border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 14px; padding: 10px; width: 100%; max-width: 340px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .picker-label { font-size: 11px; color: #cbd5e1; text-align: right; font-weight: 700; }
+    .diff-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .diff-btn, .char-btn, .cat-btn {
+      background: #1e293b; color: #cbd5e1; border: 1px solid #334155;
+      border-radius: 8px; padding: 6px 4px; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .diff-btn.active, .char-btn.active, .cat-btn.active { background: #f59e0b; color: #0b0f14; border-color: #fbbf24; }
+    .stage-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+    .stage-btn { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px; padding: 7px 4px; font-size: 12px; font-weight: 800; cursor: pointer; }
+    .stage-btn.active { background: #2563eb; color: #fff; border-color: #60a5fa; }
+    .char-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+    #stage-preview { font-size: 12px; color: #93c5fd; font-weight: 700; }
+
+    /* Buy Menu Shop */
+    #shop-items { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; max-height: 220px; overflow-y: auto; }
+    .shop-card {
+      background: #0f172a; border: 1px solid #334155; border-radius: 10px;
+      padding: 9px; text-align: center; cursor: pointer; display: flex; flex-direction: column; gap: 4px;
+    }
+    .shop-card:active { transform: scale(0.96); }
+    .shop-card .wname { font-size: 13px; font-weight: 800; color: #fff; }
+    .shop-card .wprice { font-size: 12px; color: #4ade80; font-weight: 700; }
+    .shop-card .wstat { font-size: 10px; color: #94a3b8; }
+
+    .btn-row { display: flex; flex-direction: column; gap: 7px; width: 100%; max-width: 310px; }
+    .primary-btn { background: linear-gradient(135deg, #f59e0b, #d97706); color: #0b0f14; font-weight: 900; font-size: 15px; padding: 11px 18px; border: none; border-radius: 12px; cursor: pointer; }
+    .secondary-btn { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; font-weight: 800; font-size: 14px; padding: 10px 18px; border: none; border-radius: 12px; cursor: pointer; }
+    .small-btn { background: #334155; color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-size: 12px; cursor: pointer; }
+    .mp-box { background: rgba(30,41,59,0.92); border: 1px solid rgba(255,255,255,0.18); border-radius: 14px; padding: 12px; width: 100%; max-width: 300px; display: flex; flex-direction: column; gap: 8px; }
+    .code-display { background: #0b1120; border: 1px dashed #60a5fa; border-radius: 10px; padding: 8px; font-size: 22px; font-weight: 900; letter-spacing: 5px; color: #93c5fd; direction: ltr; }
+    .mp-input { background: #0b1120; border: 1px solid #475569; border-radius: 10px; padding: 9px; font-size: 17px; color: #fff; text-align: center; text-transform: uppercase; letter-spacing: 4px; direction: ltr; }
+    #loading-text, #mp-status { font-size: 12px; color: #93c5fd; }
+
+    #banner { position: fixed; top: 38%; left: 50%; transform: translate(-50%, -50%); z-index: 25; font-size: 24px; font-weight: 900; color: #f2c94c; text-shadow: 0 4px 16px rgba(0,0,0,0.9); pointer-events: none; opacity: 0; transition: opacity 0.25s ease; text-align: center; }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="damage-flash"></div>
+  <div id="scope-overlay" class="hidden"></div>
+
+  <div id="hud" class="hidden">
+    <canvas id="radar" width="86" height="86"></canvas>
+    <div id="topbar">
+      <span class="score-ct">CT <span id="score-ct">0</span></span>
+      <div id="round-info">مرحلة <span id="round-num">1</span> | <span id="enemies-left">3</span> عدو</div>
+      <span class="score-t"><span id="score-t">0</span> T</span>
+    </div>
+    <div id="fps-badge">60 FPS</div>
+    <div id="killfeed"></div>
+
+    <div id="crosshair">
+      <span class="ch-top"></span><span class="ch-bot"></span>
+      <span class="ch-lft"></span><span class="ch-rgt"></span>
+      <span class="ch-dot"></span>
+    </div>
+    <div id="hitmarker"></div>
+
+    <div id="status-bar">
+      <span id="hp-val">♥ 100</span>
+      <span id="ammo-val">AK 30/120</span>
+      <span id="grenade-val">💣 3</span>
+    </div>
+  </div>
+
+  <button id="money-btn" class="hidden">🛒 متجر $16000</button>
+  <div id="slot-bar" class="hidden">
+    <button class="slot-btn active" id="slot-primary">AK-47</button>
+    <button class="slot-btn" id="slot-pistol">Glock-18</button>
+    <button class="slot-btn" id="slot-melee">سكين</button>
+  </div>
+
+  <div id="touch-controls" class="hidden">
+    <div id="look-zone"></div>
+    <div id="joy-zone"><div id="joy-base"><div id="joy-stick"></div></div></div>
+    <button id="btn-fire" class="act-btn">إطلاق</button>
+    <button id="btn-jump" class="act-btn">قفز</button>
+    <button id="btn-reload" class="act-btn">تعبئة</button>
+    <button id="btn-ads" class="act-btn">تصويب</button>
+    <button id="btn-grenade" class="act-btn">قنبلة</button>
+  </div>
+
+  <div id="banner"></div>
+
+  <!-- Start Screen -->
+  <div id="start-screen" class="overlay">
+    <h1>CS 1.6 Mobile 3D</h1>
+
+    <div class="picker-card">
+      <div class="picker-label">درجة الصعوبة:</div>
+      <div class="diff-row" id="diff-row">
+        <button class="diff-btn" data-diff="easy">سهل</button>
+        <button class="diff-btn active" data-diff="med">متوسط</button>
+        <button class="diff-btn" data-diff="hard">صعب</button>
+        <button class="diff-btn" data-diff="pro">محترف</button>
+      </div>
+
+      <div class="picker-label" style="margin-top:2px;">اختر الساحة (10 خرائط WFC مختلفة):</div>
+      <div class="stage-grid" id="stage-grid"></div>
+      <div id="stage-preview">المرحلة 1: ساحة Dust2</div>
+
+      <div class="picker-label" style="margin-top:2px;">اختر شخصيتك:</div>
+      <div class="char-grid" id="char-grid">
+        <button class="char-btn active" data-char="5">عميلة CT</button>
+        <button class="char-btn" data-char="0">Phoenix</button>
+        <button class="char-btn" data-char="1">Leet</button>
+        <button class="char-btn" data-char="2">Arctic</button>
+        <button class="char-btn" data-char="3">Guerilla</button>
+        <button class="char-btn" data-char="4">مقاتلة T</button>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button id="start-btn" class="primary-btn" disabled>جاري التحميل...</button>
+      <button id="mp-open-btn" class="secondary-btn" disabled>لعب مع صديق (كود الغرفة)</button>
+    </div>
+    <div id="loading-text">تحميل الشخصيات والمجسمات...</div>
+  </div>
+
+  <!-- Buy Menu Shop -->
+  <div id="shop-screen" class="overlay hidden">
+    <h1>متجر الأسلحة — <span id="shop-money" style="color:#4ade80;">$16000</span></h1>
+    <div class="picker-card">
+      <div class="diff-row" id="shop-cats">
+        <button class="cat-btn active" data-cat="rifles">رشاشات</button>
+        <button class="cat-btn" data-cat="pistols">مسدسات</button>
+        <button class="cat-btn" data-cat="grenades">قنابل</button>
+        <button class="cat-btn" data-cat="melee">سيوف</button>
+      </div>
+      <div id="shop-items"></div>
+      <button id="shop-close" class="primary-btn" style="margin-top:4px;">العودة للقتال</button>
+    </div>
+  </div>
+
+  <!-- Multiplayer -->
+  <div id="mp-screen" class="overlay hidden">
+    <h1>لعب 1 ضد 1 أونلاين</h1>
+    <div class="mp-box">
+      <button id="btn-host" class="primary-btn">إنشاء غرفة (أنت Host)</button>
+      <div id="host-area" class="hidden">
+        <div class="code-display" id="room-code">-----</div>
+        <button id="btn-copy-code" class="small-btn" style="margin-top:6px;">نسخ الكود</button>
+      </div>
+      <div style="color:#94a3b8;font-size:12px;">أو أدخل كود صديقك:</div>
+      <input id="join-input" class="mp-input" maxlength="6" placeholder="A7K9P" />
+      <button id="btn-join" class="secondary-btn">دخول الغرفة</button>
+      <div id="mp-status"></div>
+      <button id="btn-mp-back" class="small-btn">رجوع</button>
+    </div>
+  </div>
+
+  <div id="end-screen" class="overlay hidden">
+    <h1 id="end-title">انتهت المعركة</h1>
+    <p id="end-sub"></p>
+    <div class="btn-row">
+      <button id="restart-btn" class="primary-btn">إعادة المرحلة</button>
+      <button id="menu-btn" class="secondary-btn">اختيار ساحة أخرى</button>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js?v=13"></script>
+</body>
+</html>

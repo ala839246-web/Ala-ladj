@@ -1,0 +1,8 @@
+{
+  "appId": "com.ala.cs3dmobile",
+  "appName": "CS 3D Mobile",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": true
+  }
+}
