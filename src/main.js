@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { enhanceOperator, applyLegIK, setupGraphics, decorateMap } from "./upgrade.js";
+import { enhanceOperator, applyLegIK, setupGraphics, decorateMap } from "./upgrade.js?v=16";
 import { SoundEngine } from "./audio.js";
 import {
   createSandstoneTexture,
@@ -68,9 +68,9 @@ scene.fog = new THREE.FogExp2(0xd8c9a8, 0.0055);
 const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 180);
 scene.add(camera);
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
 let qualityLevel = 1;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -793,7 +793,7 @@ function fireShot() {
     audio.playBounce();
     raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
     raycaster.far = w.range;
-    const targets = enemies.filter((e) => e.alive).map((e) => e.model);
+    const targets = enemies.filter((e) => e.alive).flatMap((e) => e.group.children.filter((c) => c.userData.isHead !== undefined));
     const hits = raycaster.intersectObjects(targets, true);
     raycaster.far = Infinity;
     if (hits.length > 0) {
@@ -826,7 +826,7 @@ function fireShot() {
   const spread = player.ads ? w.spread * 0.25 : w.spread;
   raycaster.setFromCamera(new THREE.Vector2((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread), camera);
   raycaster.far = w.range;
-  const targets = [...MAP_MESHES, ...enemies.filter((e) => e.alive).map((e) => e.model)];
+  const targets = [...MAP_MESHES, ...enemies.filter((e) => e.alive).flatMap((e) => e.group.children.filter((c) => c.userData.isHead !== undefined))];
   const hits = raycaster.intersectObjects(targets, true);
   raycaster.far = Infinity;
 
@@ -1083,7 +1083,7 @@ function updateAdaptiveQuality(dt) {
   if (fpsTimer >= 1.0) {
     const fps = Math.round(fpsFrames / fpsTimer);
     fpsFrames = 0; fpsTimer = 0;
-    fpsBadge.textContent = `${fps} FPS · v14`;
+    fpsBadge.textContent = `${fps} FPS · v16`;
     if (fps < 36 && qualityLevel > 0) { qualityLevel--; renderer.setPixelRatio(0.9); renderer.setSize(window.innerWidth, window.innerHeight); }
   }
 }

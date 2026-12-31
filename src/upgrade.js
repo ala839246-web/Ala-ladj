@@ -14,6 +14,22 @@ function fabricNormal() {
   return t;
 }
 
+// يحوّل كل جزء مربع إلى شكل عضوي: رأس بيضوي، أطراف كبسولية
+function smooth(o) {
+  const g = o.geometry; g.computeBoundingBox();
+  const s = g.boundingBox.getSize(new THREE.Vector3()), c = g.boundingBox.getCenter(new THREE.Vector3());
+  const thin = Math.min(s.x, s.y, s.z);
+  let n;
+  if (/^head_(skin|mask)/.test(o.name)) n = new THREE.SphereGeometry(0.5, 24, 16).scale(s.x * 1.08, s.y * 1.08, s.z * 1.08);
+  else if (s.y >= Math.min(s.x, s.z) && thin > 0.04) {
+    const r = Math.min(s.x, s.z) / 2;
+    n = new THREE.CapsuleGeometry(r, Math.max(s.y - 1.5 * r, 0.01), 6, 16);
+    n.computeBoundingBox();
+    n.scale(s.x / (2 * r), s.y * 1.06 / (n.boundingBox.max.y * 2), s.z / (2 * r));
+  } else n = new RoundedBoxGeometry(s.x, s.y, s.z, 3, thin * 0.45);
+  return n.translate(c.x, c.y, c.z);
+}
+
 // ===== الشخصيات: حواف ناعمة + PBR + معدات تكتيكية + فرو =====
 export function enhanceOperator(model, idx) {
   const weave = fabricNormal();
@@ -24,12 +40,7 @@ export function enhanceOperator(model, idx) {
     if (!o.isMesh) return;
     o.castShadow = o.receiveShadow = true;
     if (/shirt|pants|vest/.test(o.material.name)) { o.material.normalMap = weave; o.material.normalScale = new THREE.Vector2(0.5, 0.5); }
-    const g = o.geometry;
-    if (g.attributes.position.count === 24) { // صندوق حاد -> صندوق بحواف دائرية
-      g.computeBoundingBox();
-      const s = g.boundingBox.getSize(new THREE.Vector3()), c = g.boundingBox.getCenter(new THREE.Vector3());
-      o.geometry = new RoundedBoxGeometry(s.x, s.y, s.z, 2, Math.min(s.x, s.y, s.z) * 0.3).translate(c.x, c.y, c.z);
-    }
+    o.geometry = smooth(o);
   });
   const add = (parent, name, geo, color, rough, metal, x, y, z) => {
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }));
@@ -100,6 +111,11 @@ export function decorateMap({ group, colliders, meshes }, stage) {
     group.add(c); meshes.push(c); c.updateMatrixWorld(true);
     colliders.push(new THREE.Box3().setFromObject(c));
   });
+  // جدران أفتح
+  const seen = new Set();
+  meshes.forEach((o) => {
+    if (/^(wall|trim|col|roof)/.test(o.name) && !seen.has(o.material)) { seen.add(o.material); o.material.color.lerp(new THREE.Color(0xf0d9b0), 0.65); }
+  });
   const d = new THREE.Object3D();
   const scatter = (geo, m, n, place) => {
     const im = new THREE.InstancedMesh(geo, m, n);
@@ -109,6 +125,13 @@ export function decorateMap({ group, colliders, meshes }, stage) {
   scatter(new THREE.DodecahedronGeometry(0.07), mat(0x8a7e6c, 0.95), 700, () => {
     d.position.set((Math.random() - 0.5) * 66, 0.02, (Math.random() - 0.5) * 66);
     d.rotation.set(Math.random() * 3, Math.random() * 3, 0); d.scale.setScalar(0.4 + Math.random());
+  });
+  // نخيل خلف الأسوار
+  const spot = (i) => { const t = -33 + (i % 7) * 11; return [[t, -38], [38, t], [-t, 38], [-38, -t]][Math.floor(i / 7)]; };
+  scatter(new THREE.CylinderGeometry(0.22, 0.4, 11, 8), mat(0x7a5a3a, 1), 28, (i) => { const [x, z] = spot(i); d.position.set(x, 5.5, z); });
+  const leaf = new THREE.SphereGeometry(1, 10, 6).scale(2.4, 0.12, 0.45).translate(2.1, 0, 0);
+  scatter(leaf, mat(0x3f7a35, 0.8), 196, (i) => {
+    const [x, z] = spot(Math.floor(i / 7)); d.position.set(x, 11, z); d.rotation.set(0, (i % 7) * 0.9, -0.3, "YXZ");
   });
   [[-20, -13], [20, -13]].forEach(([x, z]) => {
     const bags = scatter(new RoundedBoxGeometry(0.8, 0.3, 0.45, 3, 0.14), mat(0xa8946a, 1), 14, (i) => {
