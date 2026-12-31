@@ -96,7 +96,7 @@ export function setupGraphics(renderer, scene, sun) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 120 });
+  Object.assign(sun.shadow.camera, { left: -52, right: 52, top: 52, bottom: -52, near: 1, far: 120 });
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
 }
 
@@ -104,12 +104,13 @@ export function setupGraphics(renderer, scene, sun) {
 export function decorateMap(built, stage) {
   const { group, colliders, meshes } = built;
   buildStreets(built);
+  const k = built.half / 35;
   const mat = (color, roughness, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
   const colors = [0x9b3b2e, 0x2f5d8a, 0x4d6b45];
   const box = new THREE.BoxGeometry(6, 2.6, 2.4), rib = new THREE.BoxGeometry(0.12, 2.4, 2.5);
   [[-18, -32.6, 0], [6, -32.6, 0], [18, 32.6, 0], [-32.6, 8, 1], [32.6, -8, 1]].forEach(([x, z, turn], i) => {
     const m = mat(colors[(i + stage) % 3], 0.5, 0.6), c = new THREE.Mesh(box, m);
-    c.position.set(x, 1.3, z); c.rotation.y = turn * Math.PI / 2;
+    c.position.set(x * k, 1.3, z * k); c.rotation.y = turn * Math.PI / 2;
     for (let k = -2.5; k <= 2.5; k += 0.5) { const r = new THREE.Mesh(rib, m); r.position.x = k; c.add(r); }
     group.add(c); meshes.push(c); c.updateMatrixWorld(true);
     colliders.push(new THREE.Box3().setFromObject(c));
@@ -131,10 +132,10 @@ export function decorateMap(built, stage) {
   });
   // نخيل خلف الأسوار
   const spot = (i) => { const t = -33 + (i % 7) * 11; return [[t, -38], [38, t], [-t, 38], [-38, -t]][Math.floor(i / 7)]; };
-  scatter(new THREE.CylinderGeometry(0.22, 0.4, 11, 8), mat(0x7a5a3a, 1), 28, (i) => { const [x, z] = spot(i); d.position.set(x, 5.5, z); });
+  scatter(new THREE.CylinderGeometry(0.22, 0.4, 11, 8), mat(0x7a5a3a, 1), 28, (i) => { const [x, z] = spot(i); d.position.set(x * k, 5.5, z * k); });
   const leaf = new THREE.SphereGeometry(1, 10, 6).scale(2.4, 0.12, 0.45).translate(2.1, 0, 0);
   scatter(leaf, mat(0x3f7a35, 0.8), 196, (i) => {
-    const [x, z] = spot(Math.floor(i / 7)); d.position.set(x, 11, z); d.rotation.set(0, (i % 7) * 0.9, -0.3, "YXZ");
+    const [x, z] = spot(Math.floor(i / 7)); d.position.set(x * k, 11, z * k); d.rotation.set(0, (i % 7) * 0.9, -0.3, "YXZ");
   });
   [[-20, -13], [20, -13]].forEach(([x, z]) => {
     const bags = scatter(new RoundedBoxGeometry(0.8, 0.3, 0.45, 3, 0.14), mat(0xa8946a, 1), 14, (i) => {
@@ -152,7 +153,7 @@ let soldierGltf = null;
 export async function loadSoldier(loader) {
   soldierGltf = await loader.loadAsync("./assets/models/soldier.glb");
 }
-const TINTS = [0xffffff, 0xd9b38c, 0x9fb4d0, 0xa9c08a, 0xc79a9a];
+const TINTS = [0xffffff, 0xd9b38c, 0x9fb4d0, 0xa9c08a, 0xc79a9a, 0xffffff, 0x70757d, 0xe8c45a, 0x6fb7c9, 0xb58ad6, 0xff8a5c, 0x8fd18f];
 export function attachSoldier(e) {
   if (!soldierGltf) return e;
   const body = cloneSkinned(soldierGltf.scene);
@@ -170,7 +171,7 @@ export function attachSoldier(e) {
   e.model.visible = false;
   e.gunModel.position.set(0.18, 1.25, 0.3); pivot.add(e.gunModel);
   e.group.add(pivot);
-  e.soldier = { pivot, mixer, idle, run, blend: 0, last: e.pos.clone() };
+  e.soldier = { body, pivot, mixer, idle, run, blend: 0, last: e.pos.clone() };
   return e;
 }
 export function updateSoldier(e, dt) {
@@ -182,6 +183,7 @@ export function updateSoldier(e, dt) {
   s.run.setEffectiveWeight(s.blend); s.idle.setEffectiveWeight(1 - s.blend);
   s.pivot.rotation.y = e.model.rotation.y;
   s.mixer.update(dt);
+  holdGun(e);
 }
 
 // ===== إعادة تصميم الساحة: شوارع مبلطة + أعمدة إنارة + حواجز =====
@@ -214,4 +216,51 @@ export function buildStreets({ group, colliders, meshes }) {
     b.castShadow = b.receiveShadow = true; meshes.push(b); b.updateMatrixWorld(true);
     colliders.push(new THREE.Box3().setFromObject(b));
   });
+}
+
+// ===== IK للذراعين: اليدان تمسكان السلاح (CCD) =====
+const V = () => new THREE.Vector3();
+function reach(body, side, target) {
+  const bone = (n) => body.getObjectByName("mixamorig" + side + n);
+  const hand = bone("Hand"), chain = [bone("ForeArm"), bone("Arm")];
+  if (!hand || !chain[0] || !chain[1]) return;
+  for (let i = 0; i < 4; i++) for (const j of chain) {
+    j.updateWorldMatrix(true, true);
+    const o = j.getWorldPosition(V());
+    const a = hand.getWorldPosition(V()).sub(o).normalize(), b = target.clone().sub(o).normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(a, b);
+    const pq = j.parent.getWorldQuaternion(new THREE.Quaternion());
+    j.quaternion.premultiply(pq.clone().invert().multiply(q).multiply(pq));
+  }
+}
+export function holdGun(e) {
+  const { pivot, body } = e.soldier;
+  e.gunModel.position.set(0.1, 1.27, 0.33);
+  pivot.updateWorldMatrix(true, true);
+  reach(body, "Right", pivot.localToWorld(new THREE.Vector3(0.12, 1.22, 0.22)));
+  reach(body, "Left", pivot.localToWorld(new THREE.Vector3(0.04, 1.23, 0.46)));
+}
+
+// ===== معاينة الشخصية والسلاح =====
+export function createPreview(anchor) {
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  r.setSize(260, 240); r.domElement.style.cssText = "display:block;margin:6px auto";
+  anchor.after(r.domElement);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35, 260 / 240, 0.1, 20);
+  cam.position.set(0, 1.15, 3.4); cam.lookAt(0, 0.95, 0);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.5));
+  let e = null, last = 0, spin = 0;
+  const loop = (t) => {
+    requestAnimationFrame(loop);
+    if (!e || !r.domElement.offsetParent) return;
+    const dt = Math.min((t - last) / 1000, 0.05); last = t; spin += dt * 0.8;
+    e.soldier.mixer.update(dt); e.soldier.pivot.rotation.y = spin; holdGun(e);
+    r.render(scene, cam);
+  };
+  requestAnimationFrame(loop);
+  return (id, gun) => {
+    if (e) scene.remove(e.group);
+    e = attachSoldier({ id, group: new THREE.Group(), model: new THREE.Group(), gunModel: gun, pos: new THREE.Vector3() });
+    scene.add(e.group);
+  };
 }

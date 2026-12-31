@@ -13,6 +13,11 @@ export const STAGE_THEMES = [
   { id: 8,  name: "المختبر العسكري",  sky: 0x5f7386, fog: 0x9ca9b5, wall: 0xb4bec7, floor: 0x88929b, trim: 0x42515f, count: 6, hp: 145, speed: 3.7, acc: 0.46 },
   { id: 9,  name: "واحة الغروب",      sky: 0xe08d58, fog: 0xe2b180, wall: 0xd9a774, floor: 0xd4ad7f, trim: 0x8c5a34, count: 7, hp: 155, speed: 3.8, acc: 0.50 },
   { id: 10, name: "المعركة الأخيرة",  sky: 0x4a2028, fog: 0x6b3236, wall: 0x9e6f66, floor: 0x6b5652, trim: 0x402724, count: 8, hp: 165, speed: 4.0, acc: 0.54 },
+  { id: 11, name: "مطار الصحراء", sky: 0x6ba7dc, fog: 0xd8c9a8, wall: 0xe0cfae, floor: 0xd8c6a0, trim: 0x8a7a5c, count: 8, hp: 165, speed: 4.0, acc: 0.54 },
+  { id: 12, name: "المدينة المهجورة", sky: 0x8a9bab, fog: 0xb4bcc2, wall: 0xa8a29e, floor: 0x8d8a86, trim: 0x57534e, count: 8, hp: 170, speed: 4.0, acc: 0.55 },
+  { id: 13, name: "الغابة", sky: 0x74b3d8, fog: 0xa9c4a0, wall: 0x9bb07a, floor: 0x7d9460, trim: 0x4f6138, count: 9, hp: 170, speed: 4.1, acc: 0.56 },
+  { id: 14, name: "ميناء الثلج", sky: 0xaad0ee, fog: 0xddeaf5, wall: 0xc9d8e8, floor: 0xeef4fa, trim: 0x5b7896, count: 9, hp: 175, speed: 4.1, acc: 0.57 },
+  { id: 15, name: "مدينة الليل", sky: 0x1b2d4f, fog: 0x24344e, wall: 0x7f8db0, floor: 0x555d70, trim: 0x2f3850, count: 10, hp: 180, speed: 4.2, acc: 0.58 },
 ];
 
 // Deterministic PRNG per stage
@@ -135,7 +140,7 @@ export function buildStageMap(stageNum, textures, matsOut) {
     return m;
   }
 
-  const size = 70;
+  const size = stageNum > 10 ? 94 : 70;
   // Ground
   addBox("floor_main", 0, -0.5, 0, size, 1, size, matGround, false);
   // Bombsite A/B markings
@@ -154,7 +159,7 @@ export function buildStageMap(stageNum, textures, matsOut) {
   addBox("trim_e", half, wh + 0.3, 0, 2.4, 0.6, size + 0.4, matTrim, false);
 
   // Generate 5x5 WFC layout inside the 64x64 courtyard!
-  const cols = 5, rows = 5, cell = 12.0;
+  const cols = stageNum > 10 ? 7 : 5, rows = cols, cell = 12.0;
   const grid = runWFC(cols, rows, stageNum);
   const startX = -((cols - 1) * cell) / 2;
   const startZ = -((rows - 1) * cell) / 2;
@@ -219,6 +224,8 @@ export function buildStageMap(stageNum, textures, matsOut) {
 
   // Distant skyline silhouette ring around the arena (never floating in empty space!)
   const horizonColor = new THREE.Color(theme.fog).multiplyScalar(0.84).getHex();
-  group.add(createHorizonRing(horizonColor));
-  return { group, colliders, meshes, spawns, theme };
+  const ring = createHorizonRing(horizonColor);
+  ring.scale.set(size / 70, 1, size / 70);
+  group.add(ring);
+  return { group, colliders, meshes, spawns, theme, half: size / 2 };
 }

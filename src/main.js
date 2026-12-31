@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { enhanceOperator, setupGraphics, decorateMap, loadSoldier, attachSoldier, updateSoldier } from "./upgrade.js?v=17";
+import { enhanceOperator, setupGraphics, decorateMap, loadSoldier, attachSoldier, updateSoldier, createPreview } from "./upgrade.js?v=18";
 import { SoundEngine } from "./audio.js";
 import {
   createSandstoneTexture,
@@ -9,7 +9,7 @@ import {
   createDoorTexture,
   getOperatorSkinPack,
 } from "./textures.js";
-import { STAGE_THEMES, buildStageMap } from "./maps.js";
+import { STAGE_THEMES, buildStageMap } from "./maps.js?v=18";
 import { loadRealSky, loadPBR, createContactShadow } from "./realism.js";
 import { WEAPONS, GRENADE_SHOP, ENEMY_WEAPONS, buildWeaponViewmodel, buildEnemyWeaponModel } from "./weapons.js";
 
@@ -92,6 +92,8 @@ let textures = null;
 let currentMapGroup = null;
 let currentSkyDome = null;
 let MAP_COLLIDERS = [];
+let bound = 32.5;
+let preview = null;
 let MAP_MESHES = [];
 let currentSpawns = [];
 let operatorTemplates = []; // [phoenix, leet, arctic, guerilla, female_t, female_ct]
@@ -165,7 +167,9 @@ function equipSlot(slotName) {
   if (activeWeaponMesh) viewmodel.remove(activeWeaponMesh);
   const w = curWeapon();
   activeWeaponMesh = buildWeaponViewmodel(w.id, akTemplate);
+  if (camera.aspect < 1) { activeWeaponMesh.position.x -= 0.12; activeWeaponMesh.position.y += 0.02; activeWeaponMesh.scale.multiplyScalar(0.85); }
   viewmodel.add(activeWeaponMesh);
+  showPreview();
   ensureMag(w.id);
 
   slotPrimaryBtn.textContent = player.slots.primary ? WEAPONS[player.slots.primary].name : "شراء سلاح";
@@ -244,6 +248,14 @@ slotPistolBtn.addEventListener("click", () => equipSlot("pistol"));
 slotMeleeBtn.addEventListener("click", () => equipSlot("melee"));
 
 // --- Stage & Character Select UI ---
+function showPreview() {
+  if (preview) preview(selectedCharIdx, buildEnemyWeaponModel(curWeapon().id));
+}
+["ظل", "صقر", "ذئب", "نمر", "عاصفة", "رعد"].forEach((name, i) => {
+  const b = document.createElement("button");
+  b.className = "char-btn"; b.dataset.char = i + 6; b.textContent = name;
+  document.getElementById("char-grid").appendChild(b);
+});
 const stageGridEl = document.getElementById("stage-grid");
 const stagePreviewEl = document.getElementById("stage-preview");
 STAGE_THEMES.forEach((st) => {
@@ -268,6 +280,7 @@ document.querySelectorAll("#diff-row .diff-btn").forEach((btn) => {
 document.querySelectorAll("#char-grid .char-btn").forEach((btn) => {
   btn.onclick = () => {
     selectedCharIdx = parseInt(btn.dataset.char, 10);
+    showPreview();
     document.querySelectorAll("#char-grid .char-btn").forEach((x) => x.classList.remove("active"));
     btn.classList.add("active");
   };
@@ -312,6 +325,8 @@ async function initAssets() {
     operatorTemplates = opGltfs.map((g) => g.scene);
     operatorTemplates.forEach(enhanceOperator);
     await loadSoldier(loader);
+    operatorTemplates.push(...operatorTemplates);
+    preview = createPreview(document.getElementById("char-grid"));
     akTemplate = rifleGltf.scene;
 
     muzzleFlash = new THREE.Mesh(
@@ -329,7 +344,7 @@ async function initAssets() {
     equipSlot("pistol");
     loadStageGeometry(1);
 
-    loadingText.textContent = "جاهز — 10 ساحات WFC + متجر أسلحة $16,000!";
+    loadingText.textContent = "جاهز — 15 ساحة WFC + متجر أسلحة $16,000!";
     startBtn.disabled = false;
     startBtn.textContent = "ابدأ المعركة";
     mpOpenBtn.disabled = false;
@@ -347,6 +362,7 @@ function loadStageGeometry(stageNum) {
   MAP_COLLIDERS = built.colliders;
   MAP_MESHES = built.meshes;
   currentSpawns = built.spawns;
+  bound = built.half - 2.5;
   scene.add(currentMapGroup);
   if (currentSkyDome) { scene.remove(currentSkyDome); currentSkyDome = null; }
   const isNight = stageNum === 6 || stageNum === 10;
@@ -383,8 +399,8 @@ function resolveEntityCollisions(pos, radius, ignoreY = false) {
     if (!ignoreY && pos.y >= box.max.y - 0.15) continue;
     resolveCircleBoxCollision(pos, radius, box);
   }
-  pos.x = Math.max(-32.5, Math.min(32.5, pos.x));
-  pos.z = Math.max(-32.5, Math.min(32.5, pos.z));
+  pos.x = Math.max(-bound, Math.min(bound, pos.x));
+  pos.z = Math.max(-bound, Math.min(bound, pos.z));
 }
 function separateActors() {
   for (const e of enemies) {
@@ -1084,7 +1100,7 @@ function updateAdaptiveQuality(dt) {
   if (fpsTimer >= 1.0) {
     const fps = Math.round(fpsFrames / fpsTimer);
     fpsFrames = 0; fpsTimer = 0;
-    fpsBadge.textContent = `${fps} FPS · v17`;
+    fpsBadge.textContent = `${fps} FPS · v18`;
     if (fps < 36 && qualityLevel > 0) { qualityLevel--; renderer.setPixelRatio(0.9); renderer.setSize(window.innerWidth, window.innerHeight); }
   }
 }
