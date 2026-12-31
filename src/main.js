@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { enhanceOperator, applyLegIK, setupGraphics, decorateMap } from "./upgrade.js";
 import { SoundEngine } from "./audio.js";
 import {
   createSandstoneTexture,
@@ -81,6 +82,7 @@ const sunLight = new THREE.DirectionalLight(0xffe6b8, 1.65);
 sunLight.position.set(28, 46, 18);
 scene.add(sunLight);
 
+setupGraphics(renderer, scene, sunLight);
 const audio = new SoundEngine();
 const loader = new GLTFLoader();
 const raycaster = new THREE.Raycaster();
@@ -308,6 +310,7 @@ async function initAssets() {
       loadGLB("./assets/models/ak47_viewmodel.glb"),
     ]);
     operatorTemplates = opGltfs.map((g) => g.scene);
+    operatorTemplates.forEach(enhanceOperator);
     akTemplate = rifleGltf.scene;
 
     muzzleFlash = new THREE.Mesh(
@@ -338,6 +341,7 @@ async function initAssets() {
 function loadStageGeometry(stageNum) {
   if (currentMapGroup) scene.remove(currentMapGroup);
   const built = buildStageMap(stageNum, textures);
+  decorateMap(built, stageNum);
   currentMapGroup = built.group;
   MAP_COLLIDERS = built.colliders;
   MAP_MESHES = built.meshes;
@@ -1284,7 +1288,7 @@ function animate(now) {
       netTimer += dt;
       if (netTimer >= 0.05) { netTimer = 0; sendNet({ t: "pos", x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw + Math.PI }); }
     }
-    if (!roundTransition) updateEnemies(dt);
+    if (!roundTransition) { updateEnemies(dt); enemies.forEach(applyLegIK); }
     updateGrenades(dt); drawRadar();
   }
 

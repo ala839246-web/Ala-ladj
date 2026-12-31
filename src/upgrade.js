@@ -1,0 +1,122 @@
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+// خامة قماش منسوج (normal map) تُولَّد برمجياً
+function fabricNormal() {
+  const n = 64, d = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = (y * n + x) * 4;
+    d.set([128 + Math.sin(x * 1.57) * 40, 128 + Math.sin(y * 1.57) * 40, 255, 255], i);
+  }
+  const t = new THREE.DataTexture(d, n, n);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); t.needsUpdate = true;
+  return t;
+}
+
+// ===== الشخصيات: حواف ناعمة + PBR + معدات تكتيكية + فرو =====
+export function enhanceOperator(model, idx) {
+  const weave = fabricNormal();
+  let head = null, body = null;
+  model.traverse((o) => {
+    if (o.name === "head") head = o;
+    if (o.name === "upper_body") body = o;
+    if (!o.isMesh) return;
+    o.castShadow = o.receiveShadow = true;
+    if (/shirt|pants|vest/.test(o.material.name)) { o.material.normalMap = weave; o.material.normalScale = new THREE.Vector2(0.5, 0.5); }
+    const g = o.geometry;
+    if (g.attributes.position.count === 24) { // صندوق حاد -> صندوق بحواف دائرية
+      g.computeBoundingBox();
+      const s = g.boundingBox.getSize(new THREE.Vector3()), c = g.boundingBox.getCenter(new THREE.Vector3());
+      o.geometry = new RoundedBoxGeometry(s.x, s.y, s.z, 2, Math.min(s.x, s.y, s.z) * 0.3).translate(c.x, c.y, c.z);
+    }
+  });
+  const add = (parent, name, geo, color, rough, metal, x, y, z) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }));
+    m.name = name; m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
+  };
+  if (head && idx % 2 === 0) {
+    add(head, "head_helmet", new THREE.SphereGeometry(0.162, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), 0x3d4535, 0.55, 0.3, 0, 0.055, 0);
+    add(head, "head_goggle", new RoundedBoxGeometry(0.21, 0.055, 0.035, 2, 0.015), 0x101820, 0.08, 0.9, 0, 0.03, 0.145);
+  }
+  if (body && idx === 2) furCollar(body); // الشخصية القطبية
+}
+
+function furCollar(parent) {
+  const geo = new THREE.ConeGeometry(0.009, 0.085, 3).translate(0, 0.042, 0);
+  const fur = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xd9d2c3, roughness: 1 }), 220);
+  const d = new THREE.Object3D();
+  for (let i = 0; i < 220; i++) {
+    const a = Math.random() * Math.PI * 2;
+    d.position.set(Math.cos(a) * 0.15, 0.54 + Math.random() * 0.05, Math.sin(a) * 0.12);
+    d.rotation.set(Math.sin(a) * 1.1, Math.random(), -Math.cos(a) * 1.1);
+    d.updateMatrix(); fur.setMatrixAt(i, d.matrix);
+  }
+  fur.name = "fur"; parent.add(fur);
+}
+
+// ===== Inverse Kinematics للأرجل =====
+const L1 = 0.43, L2 = 0.4;
+export function applyLegIK(e) {
+  if (!e.alive || !e.legL || !e.kneeL || !e.legR || !e.kneeR) return;
+  const last = e.ikLast || (e.ikLast = e.pos.clone());
+  const moved = Math.hypot(e.pos.x - last.x, e.pos.z - last.z);
+  last.copy(e.pos);
+  e.ikBlend = THREE.MathUtils.lerp(e.ikBlend || 0, moved > 0.002 ? 1 : 0, 0.15);
+  [[e.legL, e.kneeL, 0], [e.legR, e.kneeR, Math.PI]].forEach(([hip, knee, off]) => {
+    const p = (e.walkPhase || 0) + off;
+    const z = Math.sin(p) * 0.3 * e.ikBlend;
+    const y = -0.83 - e.model.position.y + Math.max(0, Math.cos(p)) * 0.18 * e.ikBlend;
+    const d = THREE.MathUtils.clamp(Math.hypot(z, y), 0.1, L1 + L2 - 0.001);
+    const a = Math.acos(THREE.MathUtils.clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
+    const b = Math.acos(THREE.MathUtils.clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1));
+    hip.rotation.x = -(Math.atan2(z, -y) + a);
+    knee.rotation.x = Math.PI - b;
+  });
+}
+
+// ===== الإضاءة والظلال الناعمة =====
+export function setupGraphics(renderer, scene, sun) {
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; // انعكاسات حتى بدون إنترنت
+  scene.environmentIntensity = 0.5;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 120 });
+  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
+}
+
+// ===== الخرائط: حاويات + أكياس رمل + حصى (Instancing) =====
+export function decorateMap({ group, colliders, meshes }, stage) {
+  const mat = (color, roughness, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const colors = [0x9b3b2e, 0x2f5d8a, 0x4d6b45];
+  const box = new THREE.BoxGeometry(6, 2.6, 2.4), rib = new THREE.BoxGeometry(0.12, 2.4, 2.5);
+  [[-18, -32.6, 0], [6, -32.6, 0], [18, 32.6, 0], [-32.6, 8, 1], [32.6, -8, 1]].forEach(([x, z, turn], i) => {
+    const m = mat(colors[(i + stage) % 3], 0.5, 0.6), c = new THREE.Mesh(box, m);
+    c.position.set(x, 1.3, z); c.rotation.y = turn * Math.PI / 2;
+    for (let k = -2.5; k <= 2.5; k += 0.5) { const r = new THREE.Mesh(rib, m); r.position.x = k; c.add(r); }
+    group.add(c); meshes.push(c); c.updateMatrixWorld(true);
+    colliders.push(new THREE.Box3().setFromObject(c));
+  });
+  const d = new THREE.Object3D();
+  const scatter = (geo, m, n, place) => {
+    const im = new THREE.InstancedMesh(geo, m, n);
+    for (let i = 0; i < n; i++) { d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1); place(i); d.updateMatrix(); im.setMatrixAt(i, d.matrix); }
+    im.receiveShadow = true; group.add(im); return im;
+  };
+  scatter(new THREE.DodecahedronGeometry(0.07), mat(0x8a7e6c, 0.95), 700, () => {
+    d.position.set((Math.random() - 0.5) * 66, 0.02, (Math.random() - 0.5) * 66);
+    d.rotation.set(Math.random() * 3, Math.random() * 3, 0); d.scale.setScalar(0.4 + Math.random());
+  });
+  [[-20, -13], [20, -13]].forEach(([x, z]) => {
+    const bags = scatter(new RoundedBoxGeometry(0.8, 0.3, 0.45, 3, 0.14), mat(0xa8946a, 1), 14, (i) => {
+      const row = i < 5 ? 0 : i < 9 ? 1 : i < 12 ? 2 : 3, col = i - [0, 5, 9, 12][row];
+      d.position.set(x - 1.6 + col * 0.8 + row * 0.4, 0.15 + row * 0.28, z);
+    });
+    bags.castShadow = true; meshes.push(bags);
+    colliders.push(new THREE.Box3(new THREE.Vector3(x - 2, 0, z - 0.25), new THREE.Vector3(x + 2, 1.15, z + 0.25)));
+  });
+  group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !o.name.startsWith("floor")) o.castShadow = true; if (o.isMesh) o.receiveShadow = true; });
+}
