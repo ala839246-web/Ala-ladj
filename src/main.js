@@ -189,7 +189,7 @@ function renderShop() {
       card.innerHTML = `<div class="wname">${g.name}</div><div class="wprice">$${g.price}</div><div class="wstat">${g.id === "he" ? "ضرر انفجاري عالي" : "يُعمي الأعداء"}</div>`;
       card.onclick = () => {
         if (player.money < g.price) return;
-        player.money -= g.price;
+        player.money -= g.price; audio.playBuy();
         if (g.id === "he") player.grenades++; else player.flashes++;
         audio.playReload();
         updateHUD(); renderShop();
@@ -211,7 +211,7 @@ function renderShop() {
         <div class="wstat">ضرر ${w.damage}${w.isMelee ? " · مدى قريب" : ` · مخزن ${w.mag}`}</div>`;
       card.onclick = () => {
         if (!owned && player.money < w.price) return;
-        if (!owned) player.money -= w.price;
+        if (!owned) player.money -= w.price; audio.playBuy();
         const slot = w.cat === "rifles" ? "primary" : w.cat === "pistols" ? "pistol" : "melee";
         player.slots[slot] = w.id;
         player.magState[w.id] = { ammo: w.mag, reserve: w.reserve };
@@ -514,6 +514,18 @@ function buildEnemyEntity(idx, template, pos, maxHp, speed, isRemote = false) {
   const hpBar = createHealthBar(isRemote ? "" : eWeapon.name);
   group.add(hpBar);
   group.add(createContactShadow(0.62));
+  // Invisible forgiving hitboxes so shots ALWAYS register accurately!
+  const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false });
+  const bodyHit = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.48, 0.72), hitMat);
+  bodyHit.position.set(0, 0.78, 0);
+  bodyHit.userData.enemyIndex = idx;
+  bodyHit.userData.isHead = false;
+  group.add(bodyHit);
+  const headHit = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), hitMat);
+  headHit.position.set(0, 1.68, 0);
+  headHit.userData.enemyIndex = idx;
+  headHit.userData.isHead = true;
+  group.add(headHit);
   group.position.copy(pos);
   scene.add(group);
 
@@ -1067,7 +1079,7 @@ function updateAdaptiveQuality(dt) {
   if (fpsTimer >= 1.0) {
     const fps = Math.round(fpsFrames / fpsTimer);
     fpsFrames = 0; fpsTimer = 0;
-    fpsBadge.textContent = `${fps} FPS · v13`;
+    fpsBadge.textContent = `${fps} FPS · v14`;
     if (fps < 36 && qualityLevel > 0) { qualityLevel--; renderer.setPixelRatio(0.9); renderer.setSize(window.innerWidth, window.innerHeight); }
   }
 }
@@ -1170,7 +1182,7 @@ window.addEventListener("mousemove", (e) => {
 });
 
 function beginSolo() {
-  audio.unlock(); isMultiplayer = false;
+  audio.unlock(); audio.playIntroSting(); isMultiplayer = false;
   startScreen.classList.add("hidden"); endScreen.classList.add("hidden");
   hudEl.classList.remove("hidden"); touchEl.classList.remove("hidden"); moneyBtn.classList.remove("hidden"); slotBar.classList.remove("hidden");
   round = selectedStage; scoreCT = 0; scoreT = 0; gameActive = true;

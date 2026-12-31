@@ -174,4 +174,47 @@ export class SoundEngine {
       osc.stop(t + 0.36);
     });
   }
+
+  playIntroSting() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    // Deep cinematic sub bass drop + tactical brass chord
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = "sine";
+    sub.frequency.setValueAtTime(110, t);
+    sub.frequency.exponentialRampToValueAtTime(42, t + 0.55);
+    sg.gain.setValueAtTime(0.32, t);
+    sg.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
+    sub.connect(sg).connect(this.ctx.destination);
+    sub.start(t); sub.stop(t + 0.68);
+    [220, 261.6, 329.6, 440].forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "sawtooth";
+      const filt = this.ctx.createBiquadFilter();
+      filt.type = "lowpass"; filt.frequency.setValueAtTime(1200, t);
+      osc.frequency.setValueAtTime(freq, t + i * 0.045);
+      g.gain.setValueAtTime(0.06, t + i * 0.045);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.6 + i * 0.08);
+      osc.connect(filt).connect(g).connect(this.ctx.destination);
+      osc.start(t + i * 0.045); osc.stop(t + 0.72 + i * 0.08);
+    });
+    this._noise(0.18, 2200, 1.0, 0.09, "highpass");
+  }
+
+  playBuy() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [784, 1046.5].forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, t + i * 0.065);
+      g.gain.setValueAtTime(0.16, t + i * 0.065);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.16 + i * 0.065);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t + i * 0.065); osc.stop(t + 0.18 + i * 0.065);
+    });
+  }
 }

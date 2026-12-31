@@ -68,7 +68,10 @@ export const GRENADE_SHOP = [
 export function buildWeaponViewmodel(weaponId, akTemplate) {
   const grp = new THREE.Group();
   const metal = new THREE.MeshStandardMaterial({ color: 0x262b30, metalness: 0.85, roughness: 0.35 });
-  const silver = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.22 });
+  const silver = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.18 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xf5b942, metalness: 0.92, roughness: 0.20 });
+  const crimson = new THREE.MeshStandardMaterial({ color: 0xb91c1c, metalness: 0.65, roughness: 0.28 });
+  const cyan = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.72, roughness: 0.24 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x111317, metalness: 0.5, roughness: 0.5 });
   const wood = new THREE.MeshStandardMaterial({ color: 0x7c4a21, roughness: 0.65 });
   const olive = new THREE.MeshStandardMaterial({ color: 0x4b5563, metalness: 0.6, roughness: 0.42 });
@@ -93,7 +96,7 @@ export function buildWeaponViewmodel(weaponId, akTemplate) {
     box(0.026, 0.026, 0.44, metal, 0.24, -0.19, -0.78); // barrel + silencer
     box(0.042, 0.042, 0.20, olive, 0.24, -0.19, -0.96); // suppressor
     box(0.045, 0.16, 0.075, dark, 0.24, -0.33, -0.45); // mag
-    box(0.042, 0.05, 0.14, metal, 0.24, -0.14, -0.34); // carry handle
+    box(0.042, 0.05, 0.14, cyan, 0.24, -0.14, -0.34); // tactical cyan rail
   } else if (weaponId === "awp") {
     const body = new THREE.MeshStandardMaterial({ color: 0x445838, roughness: 0.7 });
     box(0.075, 0.11, 0.66, body, 0.24, -0.22, -0.34);
@@ -106,9 +109,9 @@ export function buildWeaponViewmodel(weaponId, akTemplate) {
   } else if (weaponId === "mp5") {
     box(0.06, 0.09, 0.36, dark, 0.24, -0.21, -0.34);
     box(0.024, 0.024, 0.24, metal, 0.24, -0.19, -0.60);
-    box(0.036, 0.18, 0.055, metal, 0.24, -0.33, -0.44);
+    box(0.036, 0.18, 0.055, gold, 0.24, -0.33, -0.44);
   } else if (weaponId === "deagle") {
-    box(0.062, 0.078, 0.30, silver, 0.16, -0.15, -0.46);
+    box(0.062, 0.078, 0.30, gold, 0.16, -0.15, -0.46);
     box(0.048, 0.13, 0.072, dark, 0.16, -0.23, -0.34);
   } else if (weaponId === "usp") {
     box(0.052, 0.066, 0.24, dark, 0.16, -0.15, -0.45);
@@ -118,7 +121,7 @@ export function buildWeaponViewmodel(weaponId, akTemplate) {
     box(0.054, 0.068, 0.24, metal, 0.16, -0.15, -0.45);
     box(0.044, 0.12, 0.064, dark, 0.16, -0.22, -0.36);
   } else if (weaponId === "katana") {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.048, 0.96), silver);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.048, 0.96), crimson);
     blade.position.set(0.16, -0.05, -0.66);
     blade.rotation.set(0.28, -0.22, 0.12);
     grp.add(blade);
