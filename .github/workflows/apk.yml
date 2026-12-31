@@ -1,51 +1,33 @@
-name: Build Android APK
-
-on:
-  push:
-    branches: [ master, main ]
-  workflow_dispatch:
-
+name: Build APK
+on: [push, workflow_dispatch]
 jobs:
-  build-apk:
+  apk:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 20
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-
-      - name: Prepare web assets into www/
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Prepare game files
         run: |
-          rm -rf www
-          mkdir -p www
-          cp index.html www/
-          cp -r src www/
-          cp -r assets www/
-
-      - name: Install Capacitor & build Android project
+          test -f assets/models/ak47_viewmodel.glb
+          mkdir -p www/vendor
+          cp -r index.html src assets www/
+          mkdir /tmp/three && cd /tmp/three && npm pack three@0.160.0 && tar xzf three-0.160.0.tgz
+          cd $GITHUB_WORKSPACE
+          cp -r /tmp/three/package/build /tmp/three/package/examples www/vendor/
+          sed -i 's#https://cdn.jsdelivr.net/npm/three@0.160.0/#./vendor/#g' www/index.html
+      - name: Build
         run: |
-          npm install --no-audit --no-fund
-          rm -rf android
+          mkdir app && mv www app/ && cd app
+          npm init -y
+          npm i @capacitor/core@6.2.0 @capacitor/cli@6.2.0 @capacitor/android@6.2.0
+          npx cap init "Ala Tactical" com.ala.tactical --web-dir www
           npx cap add android
-          npx cap sync android
-
-      - name: Build Debug APK
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+          sed -i 's#<activity#<activity android:screenOrientation="sensorLandscape"#' android/app/src/main/AndroidManifest.xml
+          cd android && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
         with:
-          name: CS-3D-Mobile-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: game-apk
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
