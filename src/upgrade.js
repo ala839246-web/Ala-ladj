@@ -168,9 +168,11 @@ export function attachSoldier(e) {
   const body = cloneSkinned(soldierGltf.scene);
   body.traverse((o) => {
     if (!o.isMesh) return;
-    o.material = o.material.clone(); o.material.color.setHex(TINTS[e.id % TINTS.length]);
+    o.material = o.material.clone(); o.material.color.setHex(TINTS[(e.look ?? e.id) % TINTS.length]);
     o.castShadow = true; o.frustumCulled = false;
   });
+  const look = e.look ?? [0, 12, 2, 13, 1, 3, 12, 4, 13, 7][e.id % 10];
+  if (look >= 12) monster(body, look);
   const pivot = new THREE.Group(), mixer = new THREE.AnimationMixer(body);
   body.rotation.y = Math.PI; // المجسم ينظر للخلف أصلاً
   pivot.add(body);
@@ -269,7 +271,7 @@ export function createPreview(anchor) {
   requestAnimationFrame(loop);
   return (id, gun) => {
     if (e) scene.remove(e.group);
-    e = attachSoldier({ id, group: new THREE.Group(), model: new THREE.Group(), gunModel: gun, pos: new THREE.Vector3() });
+    e = attachSoldier({ id, look: id, group: new THREE.Group(), model: new THREE.Group(), gunModel: gun, pos: new THREE.Vector3() });
     scene.add(e.group);
   };
 }
@@ -315,4 +317,74 @@ export function drawTopView(cv, built, stage) {
   });
   x.fillStyle = "#e11d48"; built.spawns.forEach((p) => { x.beginPath(); x.arc((p.x + built.half) * k, (p.z + built.half) * k, 4, 0, 7); x.fill(); });
   x.strokeStyle = "#ffd24a"; x.lineWidth = 3; x.strokeRect(n / 2 - 5 * k, n / 2 - 5 * k, 10 * k, 10 * k);
+}
+
+// ===== زومبي وهيكل عظمي (يُبنيان فوق العظام فيتحركان معها) =====
+export function monster(body, look) {
+  body.updateWorldMatrix(true, true);
+  const skeleton = look === 13;
+  const mat = new THREE.MeshStandardMaterial({ color: skeleton ? 0xeae4d0 : 0x5f8f3e, roughness: 0.8 });
+  const eye = new THREE.MeshBasicMaterial({ color: 0xff2a12 });
+  const bones = [];
+  body.traverse((o) => {
+    if (o.isBone) bones.push(o);
+    if (o.isMesh) { if (skeleton) o.visible = false; else o.material.color.setHex(0x6fae4a); }
+  });
+  bones.forEach((b) => {
+    const k = 1 / b.getWorldScale(V()).x;
+    const ball = (r, x, y, z, m) => { const s = new THREE.Mesh(new THREE.SphereGeometry(r * k, 10, 8), m); s.position.set(x * k, y * k, z * k); b.add(s); };
+    const isHead = /Head$/.test(b.name);
+    if (isHead) {
+      if (skeleton) ball(0.13, 0, 0.09, 0, mat);
+      ball(0.028, -0.045, 0.1, 0.125, eye); ball(0.028, 0.045, 0.1, 0.125, eye);
+    }
+    if (!skeleton || /Hand(Thumb|Index|Middle|Ring|Pinky)|Toe|HeadTop/.test(b.name)) return;
+    b.children.filter((c) => c.isBone && !/Hand(Thumb|Index|Middle|Ring|Pinky)|HeadTop/.test(c.name)).forEach((c) => {
+      const len = c.position.length();
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * k, 0.03 * k, len, 6), mat);
+      rod.position.copy(c.position).multiplyScalar(0.5);
+      rod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), c.position.clone().normalize());
+      b.add(rod); ball(0.045, 0, 0, 0, mat);
+    });
+    if (/Spine\d?$/.test(b.name)) {
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(0.14 * k, 0.018 * k, 6, 16), mat);
+      rib.rotation.x = Math.PI / 2; rib.position.y = 0.05 * k; b.add(rib);
+    }
+  });
+}
+
+// ===== أسلحة جديدة =====
+export const EXTRA_WEAPONS = {
+  m3: { id: "m3", cat: "rifles", name: "شوزن M3", price: 1700, damage: 17, pellets: 8, hsMult: 1.8, fireRate: 0.9, mag: 8, reserve: 32, reload: 2.4, spread: 0.09, recoil: 0.06, adsFov: 58, range: 28, proto: "m4a1" },
+  xm: { id: "xm", cat: "rifles", name: "شوزن آلي XM", price: 3000, damage: 12, pellets: 7, hsMult: 1.8, fireRate: 0.35, mag: 7, reserve: 35, reload: 2.8, spread: 0.1, recoil: 0.035, adsFov: 58, range: 25, proto: "m4a1" },
+  scout: { id: "scout", cat: "rifles", name: "قناصة Scout", price: 2750, damage: 78, hsMult: 2.8, fireRate: 0.8, mag: 10, reserve: 40, reload: 1.9, spread: 0.002, recoil: 0.03, adsFov: 28, range: 140, proto: "awp" },
+  p90: { id: "p90", cat: "rifles", name: "P90", price: 2350, damage: 22, hsMult: 2.6, fireRate: 0.065, mag: 50, reserve: 150, reload: 2.3, spread: 0.022, recoil: 0.009, adsFov: 54, range: 55, proto: "mp5" },
+  m249: { id: "m249", cat: "rifles", name: "رشاش M249", price: 5750, damage: 30, hsMult: 2.5, fireRate: 0.08, mag: 100, reserve: 200, reload: 4, spread: 0.028, recoil: 0.015, adsFov: 56, range: 80, proto: "ak47" },
+};
+export function dressGun(gun, id, s = 1) {
+  const add = (sx, sy, sz, color, x, y, z) => {
+    const o = new THREE.Mesh(new THREE.BoxGeometry(sx * s, sy * s, sz * s), new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.6 }));
+    o.position.set(x, y, z); gun.add(o);
+  };
+  const [x, y, z] = s === 1 ? [0, 0, 0.2] : [0.16, -0.2, -0.55];
+  if (id === "m3" || id === "xm") { add(0.07, 0.07, 0.4, 0x2b2f33, x, y - 0.04 * s, z); add(0.09, 0.09, 0.14, id === "m3" ? 0x7c4a21 : 0x111317, x, y - 0.05 * s, z); }
+  if (id === "m249") add(0.14, 0.14, 0.14, 0x3f4a32, x, y - 0.11 * s, z);
+  if (id === "p90") add(0.07, 0.04, 0.32, 0x9aa3ad, x, y + 0.08 * s, z);
+  return gun;
+}
+
+// ===== لوحة القتلى واسم اللاعب =====
+export function killBoard() {
+  const el = document.createElement("div");
+  el.style.cssText = "position:fixed;top:50px;left:50%;transform:translateX(-50%);z-index:5;background:#000a;color:#fff;border-radius:8px;padding:3px 10px;font:700 13px sans-serif;pointer-events:none;display:none";
+  document.body.appendChild(el);
+  return (text) => { el.textContent = text; el.style.display = text ? "block" : "none"; };
+}
+export function nameTag(name) {
+  const c = document.createElement("canvas"); c.width = 256; c.height = 64;
+  const x = c.getContext("2d");
+  x.font = "bold 36px sans-serif"; x.textAlign = "center"; x.fillStyle = "#7dd3fc"; x.strokeStyle = "#000"; x.lineWidth = 6;
+  x.strokeText(name, 128, 44); x.fillText(name, 128, 44);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+  s.scale.set(1.3, 0.33, 1); s.position.y = 2.55; return s;
 }

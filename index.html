@@ -269,6 +269,7 @@
   <div id="mp-screen" class="overlay hidden">
     <h1>لعب 1 ضد 1 أونلاين</h1>
     <div class="mp-box">
+      <input id="name-input" class="mp-input" maxlength="12" placeholder="اكتب اسمك" />
       <button id="btn-host" class="primary-btn">إنشاء غرفة (أنت Host)</button>
       <div id="host-area" class="hidden">
         <div class="code-display" id="room-code">-----</div>
@@ -291,7 +292,7 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=19"></script>
+  <script type="module" src="./src/main.js?v=20"></script>
 <div id="rotate">أدر الهاتف على جنبه للعب</div>
 <style>#start-screen,#shop-screen,#mp-screen,#end-screen{overflow-y:auto;justify-content:safe center;touch-action:pan-y}#start-screen>*,#shop-screen>*,#mp-screen>*,#end-screen>*{flex-shrink:0}#rotate{display:none}@media (orientation:portrait){body:has(#hud:not(.hidden)) #rotate{display:flex;position:fixed;inset:0;z-index:999;background:#0b0f14;color:#fbbf24;align-items:center;justify-content:center;font-size:24px;font-weight:800}}</style>
 </body>

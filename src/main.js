@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { enhanceOperator, setupGraphics, decorateMap, loadSoldier, attachSoldier, updateSoldier, createPreview, LANDMARKS, drawTopView } from "./upgrade.js?v=19";
+import { enhanceOperator, setupGraphics, decorateMap, loadSoldier, attachSoldier, updateSoldier, createPreview, LANDMARKS, drawTopView, EXTRA_WEAPONS, dressGun, killBoard, nameTag } from "./upgrade.js?v=20";
 import { SoundEngine } from "./audio.js";
 import {
   createSandstoneTexture,
@@ -94,6 +94,11 @@ let currentSkyDome = null;
 let MAP_COLLIDERS = [];
 let bound = 32.5;
 let preview = null;
+Object.assign(WEAPONS, EXTRA_WEAPONS);
+const board = killBoard();
+let myKills = 0, friendKills = 0, friendName = "صديقك";
+const myName = () => document.getElementById("name-input").value.trim().slice(0, 12) || (isHost ? "المضيف" : "الضيف");
+function showBoard() { board(isMultiplayer ? `${myName()}: ${myKills} قتلة | ${friendName}: ${friendKills} قتلة` : `القتلى: ${myKills}`); }
 let MAP_MESHES = [];
 let currentSpawns = [];
 let operatorTemplates = []; // [phoenix, leet, arctic, guerilla, female_t, female_ct]
@@ -166,7 +171,7 @@ function equipSlot(slotName) {
 
   if (activeWeaponMesh) viewmodel.remove(activeWeaponMesh);
   const w = curWeapon();
-  activeWeaponMesh = buildWeaponViewmodel(w.id, akTemplate);
+  activeWeaponMesh = dressGun(buildWeaponViewmodel(w.proto || w.id, akTemplate), w.id);
   activeWeaponMesh.userData.base = [activeWeaponMesh.position.x, activeWeaponMesh.scale.x];
   fitWeapon();
   viewmodel.add(activeWeaponMesh);
@@ -183,6 +188,14 @@ function equipSlot(slotName) {
 }
 
 // --- Shop Menu ---
+let friendLook = null;
+function dressFriend(r) {
+  if (!r || friendLook === null) return;
+  if (r.soldier) r.group.remove(r.soldier.pivot);
+  r.look = friendLook; attachSoldier(r);
+  if (r.tag) r.group.remove(r.tag);
+  r.tag = nameTag(friendName); r.group.add(r.tag);
+}
 let currentShopCat = "rifles";
 function fitWeapon() {
   const b = activeWeaponMesh?.userData.base;
@@ -276,9 +289,9 @@ function goLandscape() {
 }
 for (const id of ["start-btn", "restart-btn", "btn-host", "btn-join"]) document.getElementById(id).addEventListener("click", goLandscape);
 function showPreview() {
-  if (preview) preview(selectedCharIdx, buildEnemyWeaponModel(curWeapon().id));
+  if (preview) preview(selectedCharIdx, dressGun(buildEnemyWeaponModel(curWeapon().proto || curWeapon().id), curWeapon().id, 1.2));
 }
-["ظل", "صقر", "ذئب", "نمر", "عاصفة", "رعد"].forEach((name, i) => {
+["ظل", "صقر", "ذئب", "نمر", "عاصفة", "رعد", "زومبي", "هيكل عظمي"].forEach((name, i) => {
   const b = document.createElement("button");
   b.className = "char-btn"; b.dataset.char = i + 6; b.textContent = name;
   document.getElementById("char-grid").appendChild(b);
@@ -354,7 +367,7 @@ async function initAssets() {
     operatorTemplates = opGltfs.map((g) => g.scene);
     operatorTemplates.forEach(enhanceOperator);
     await loadSoldier(loader);
-    operatorTemplates.push(...operatorTemplates);
+    operatorTemplates.push(...operatorTemplates, operatorTemplates[0], operatorTemplates[1]);
     preview = createPreview(document.getElementById("char-grid"));
     akTemplate = rifleGltf.scene;
 
@@ -669,9 +682,11 @@ function startRound() {
     if (isHost) {
       player.pos.set(0, 0, -28); player.yaw = Math.PI;
       enemies.push(buildEnemyEntity(0, operatorTemplates[0], new THREE.Vector3(0, 0, 26), 100, 3.0, true));
+      dressFriend(enemies[0]);
     } else {
       player.pos.set(0, 0, 26); player.yaw = 0;
       enemies.push(buildEnemyEntity(0, operatorTemplates[5], new THREE.Vector3(0, 0, -28), 100, 3.0, true));
+      dressFriend(enemies[0]);
     }
     showBanner(`1 ضد 1 — ${STAGE_THEMES[round - 1].name}`);
   } else {
@@ -778,6 +793,7 @@ function damageEnemy(enemy, dmg, isHs) {
   flashCrosshairHit(isHs);
   if (enemy.hp <= 0) {
     enemy.alive = false; enemy.group.visible = false;
+    if (!isMultiplayer) { myKills++; showBoard(); }
     player.money += isHs ? 600 : 300;
     addKillFeed(isHs ? "رأس قاضية! (+$600)" : "تم القضاء (+$300)", isHs);
     if (!isMultiplayer && enemies.filter((e) => e.alive).length === 0 && !roundTransition) {
@@ -793,7 +809,7 @@ function damagePlayer(dmg) {
   if (isMultiplayer) sendNet({ t: "hp", hp: player.hp });
   updateHUD();
   if (player.hp <= 0) {
-    if (isMultiplayer) { if (isHost) scoreT++; else scoreCT++; sendNet({ t: "dead" }); endRound(false); }
+    if (isMultiplayer) { if (isHost) scoreT++; else scoreCT++; sendNet({ t: "dead" }); friendKills++; showBoard(); endRound(false); }
     else { scoreT++; endRound(false); }
   }
 }
@@ -869,6 +885,7 @@ function fireShot() {
   crosshairEl.style.transform = "translate(-50%, -50%) scale(1.4)";
   setTimeout(() => { crosshairEl.style.transform = "translate(-50%, -50%) scale(1)"; }, 75);
 
+  for (let pellet = 0; pellet < (w.pellets || 1); pellet++) {
   const spread = player.ads ? w.spread * 0.25 : w.spread;
   raycaster.setFromCamera(new THREE.Vector2((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread), camera);
   raycaster.far = w.range;
@@ -896,6 +913,7 @@ function fireShot() {
       spawnDecal(hit.point, wn);
       spawnSparks(hit.point, wn, 5, 0xffd166);
     }
+  }
   }
   updateHUD();
 }
@@ -1052,6 +1070,8 @@ function updateEnemies(dt) {
 
 // --- PeerJS 1v1 ---
 function genRoomCode() { const c = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s = ""; for (let i = 0; i < 5; i++) s += c[Math.floor(Math.random() * c.length)]; return s; }
+startBtn.addEventListener("click", () => { myKills = 0; showBoard(); });
+menuBtn.addEventListener("click", () => board(""));
 function sendNet(obj) { if (conn && conn.open) conn.send(obj); }
 function setupConnection(c) {
   conn = c;
@@ -1061,16 +1081,23 @@ function setupConnection(c) {
       mpScreen.classList.add("hidden"); startScreen.classList.add("hidden");
       hudEl.classList.remove("hidden"); touchEl.classList.remove("hidden"); moneyBtn.classList.remove("hidden"); slotBar.classList.remove("hidden");
       isMultiplayer = true; round = selectedStage; scoreCT = 0; scoreT = 0; gameActive = true;
+      myKills = 0; friendKills = 0;
       startRound();
+      showBoard();
+      sendNet({ t: "hello", name: myName(), look: selectedCharIdx });
     }, 500);
   });
   conn.on("data", (msg) => {
     const r = enemies[0];
+    if (msg.t === "hello") {
+      friendName = String(msg.name).slice(0, 12); friendLook = Number(msg.look) || 0;
+      dressFriend(r); showBoard(); return;
+    }
     if (msg.t === "pos" && r) { r.targetPos.set(msg.x, msg.y, msg.z); r.targetYaw = msg.yaw; }
     else if (msg.t === "shot") { audio.playEnemyShot(10); spawnTracer(new THREE.Vector3(msg.fx, msg.fy, msg.fz), new THREE.Vector3(msg.tx, msg.ty, msg.tz), 0xff7b72); }
     else if (msg.t === "dmg") damagePlayer(msg.dmg);
     else if (msg.t === "hp" && r) { r.hp = msg.hp; setEnemyHpVisual(r); }
-    else if (msg.t === "dead" && r) { r.alive = false; r.group.visible = false; if (isHost) scoreCT++; else scoreT++; addKillFeed("قضيت على صديقك!", true); endRound(true); }
+    else if (msg.t === "dead" && r) { r.alive = false; r.group.visible = false; myKills++; showBoard(); if (isHost) scoreCT++; else scoreT++; addKillFeed(`قضيت على ${friendName}!`, true); endRound(true); }
   });
 }
 btnHost.onclick = () => {
@@ -1129,7 +1156,7 @@ function updateAdaptiveQuality(dt) {
   if (fpsTimer >= 1.0) {
     const fps = Math.round(fpsFrames / fpsTimer);
     fpsFrames = 0; fpsTimer = 0;
-    fpsBadge.textContent = `${fps} FPS · v19`;
+    fpsBadge.textContent = `${fps} FPS · v20`;
     if (fps < 36 && qualityLevel > 0) { qualityLevel--; renderer.setPixelRatio(0.9); renderer.setSize(window.innerWidth, window.innerHeight); }
   }
 }
