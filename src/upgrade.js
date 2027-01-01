@@ -103,7 +103,8 @@ export function setupGraphics(renderer, scene, sun) {
 // ===== الخرائط: حاويات + أكياس رمل + حصى (Instancing) =====
 export function decorateMap(built, stage) {
   const { group, colliders, meshes } = built;
-  buildStreets(built);
+  buildStreets(built, groundKind(stage));
+  naturalGround(built, stage);
   const k = built.half / 35;
   const mat = (color, roughness, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
   const colors = [0x9b3b2e, 0x2f5d8a, 0x4d6b45];
@@ -171,8 +172,9 @@ export function attachSoldier(e) {
     o.material = o.material.clone(); o.material.color.setHex(TINTS[(e.look ?? e.id) % TINTS.length]);
     o.castShadow = true; o.frustumCulled = false;
   });
-  const look = e.look ?? [0, 12, 2, 13, 1, 3, 12, 4, 13, 7][e.id % 10];
-  if (look >= 12) monster(body, look);
+  const look = e.look ?? [14, 15, 16, 13, 17, 7, 18, 14, 15, 17][e.id % 10];
+  if (look === 12 || look === 13) monster(body, look);
+  if (NEW_LOOKS[look]) outfit(body, look);
   const pivot = new THREE.Group(), mixer = new THREE.AnimationMixer(body);
   body.rotation.y = Math.PI; // المجسم ينظر للخلف أصلاً
   pivot.add(body);
@@ -198,7 +200,7 @@ export function updateSoldier(e, dt) {
 }
 
 // ===== إعادة تصميم الساحة: شوارع مبلطة + أعمدة إنارة + حواجز =====
-export function buildStreets({ group, colliders, meshes }) {
+export function buildStreets({ group, colliders, meshes }, natural) {
   const c = document.createElement("canvas"); c.width = c.height = 128;
   const x = c.getContext("2d");
   x.fillStyle = "#55504a"; x.fillRect(0, 0, 128, 128);
@@ -213,7 +215,7 @@ export function buildStreets({ group, colliders, meshes }) {
   const lamp = new THREE.MeshBasicMaterial({ color: 0xffe2a0 });
   const concrete = new THREE.MeshStandardMaterial({ color: 0xc4c0b6, roughness: 0.9 });
   const add = (geo, m, px, py, pz) => { const o = new THREE.Mesh(geo, m); o.position.set(px, py, pz); group.add(o); return o; };
-  [-18, -6, 6, 18].forEach((v, i) => {
+  (natural ? [] : [-18, -6, 6, 18]).forEach((v, i) => {
     const road = new THREE.PlaneGeometry(2.6, 64).rotateX(-Math.PI / 2);
     add(road, paving, v, 0.02 + i * 0.001, 0).receiveShadow = true;
     add(road, paving, 0, 0.026 + i * 0.001, v).rotation.y = Math.PI / 2;
@@ -387,4 +389,117 @@ export function nameTag(name) {
   x.strokeText(name, 128, 44); x.fillText(name, 128, 44);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
   s.scale.set(1.3, 0.33, 1); s.position.y = 2.55; return s;
+}
+
+// ===== شخصيات واقعية: تمويه مرسوم فوق خامة الجندي + عتاد مثبت على العظام =====
+export const NEW_LOOKS = {
+  14: { name: "مغاوير الصحراء", camo: ["#c9a96e", "#9c7a46", "#6e5534"], gear: ["helmet", "pack", "vest"] },
+  15: { name: "الملثّم", camo: ["#8a7f66", "#5d5443", "#a89b7c"], gear: ["wrap", "vest"] },
+  16: { name: "قنّاص التمويه", camo: ["#5c6b3a", "#3b4527", "#8a8450"], gear: ["ghillie", "pack"] },
+  17: { name: "قوات خاصة", camo: ["#23272d", "#121418", "#343b44"], gear: ["helmet", "goggles", "vest"] },
+  18: { name: "المدرّع الثقيل", camo: ["#5f6650", "#434a38", "#2e3327"], gear: ["helmet", "vest", "pads", "pack"] },
+};
+const camoCache = {};
+function camoMap(base, look) {
+  if (camoCache[look]) return camoCache[look];
+  const c = document.createElement("canvas"); c.width = c.height = 512;
+  const x = c.getContext("2d");
+  x.drawImage(base.image, 0, 0, 512, 512);
+  x.globalCompositeOperation = "color";
+  x.fillStyle = NEW_LOOKS[look].camo[0]; x.fillRect(0, 0, 512, 512);
+  x.globalCompositeOperation = "multiply";
+  for (let i = 0; i < 260; i++) {
+    x.fillStyle = NEW_LOOKS[look].camo[i % 3];
+    x.globalAlpha = 0.7; x.beginPath();
+    x.ellipse(Math.random() * 512, Math.random() * 512, 6 + Math.random() * 22, 4 + Math.random() * 12, Math.random() * 3, 0, 7);
+    x.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.flipY = base.flipY; t.colorSpace = base.colorSpace; t.wrapS = base.wrapS; t.wrapT = base.wrapT;
+  return (camoCache[look] = t);
+}
+function outfit(body, look) {
+  const { camo, gear } = NEW_LOOKS[look];
+  body.traverse((o) => { if (o.isMesh && o.material.map) { o.material.map = camoMap(o.material.map, look); o.material.color.setHex(0xffffff); } });
+  body.updateWorldMatrix(true, true);
+  const put = (boneName, geo, color, x, y, z) => {
+    const b = body.getObjectByName("mixamorig" + boneName);
+    if (!b) return;
+    const k = 1 / b.getWorldScale(V()).x;
+    // الإزاحة بالمتر في فضاء المجسم: الوجه نحو -z قبل تدوير المجسم
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.85 }));
+    const world = b.getWorldPosition(V()).add(V().set(x, y, z));
+    m.position.copy(b.worldToLocal(world));
+    m.quaternion.copy(b.getWorldQuaternion(new THREE.Quaternion()).invert());
+    m.scale.setScalar(k); m.castShadow = true; b.add(m);
+  };
+  const box = (w, h, d) => new RoundedBoxGeometry(w, h, d, 3, Math.min(w, h, d) * 0.35);
+  // اتجاه الأمام يُستنتج من أصابع القدم
+  const foot = body.getObjectByName("mixamorigLeftFoot"), toe = body.getObjectByName("mixamorigLeftToeBase");
+  const f = foot && toe ? Math.sign(toe.getWorldPosition(V()).z - foot.getWorldPosition(V()).z) || -1 : -1;
+  if (gear.includes("helmet")) put("Head", new THREE.SphereGeometry(0.14, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), camo[1], 0, 0.11, 0);
+  if (gear.includes("wrap")) {
+    put("Head", new THREE.SphereGeometry(0.135, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), 0xcdb893, 0, 0.1, -0.01 * f);
+    put("Neck", new THREE.TorusGeometry(0.09, 0.045, 10, 20).rotateX(Math.PI / 2), 0xbfa87f, 0, 0.04, 0);
+  }
+  if (gear.includes("goggles")) put("Head", box(0.17, 0.05, 0.04), 0x14202b, 0, 0.09, 0.13 * f);
+  if (gear.includes("vest")) {
+    put("Spine1", box(0.32, 0.28, 0.09), camo[2], 0, 0.06, 0.12 * f);
+    [-0.09, 0, 0.09].forEach((x) => put("Spine", box(0.075, 0.11, 0.06), camo[1], x, 0.04, 0.16 * f));
+  }
+  if (gear.includes("pack")) put("Spine1", box(0.3, 0.38, 0.17), camo[1], 0, 0.04, -0.2 * f);
+  if (gear.includes("pads")) ["Left", "Right"].forEach((s) => { put(s + "Arm", box(0.14, 0.14, 0.14), camo[2], 0, 0, 0); put(s + "Leg", box(0.13, 0.13, 0.13), 0x22241f, 0, 0, 0.05 * f); });
+  if (gear.includes("ghillie")) ["Spine2", "Spine", "Head"].forEach((bone) => {
+    for (let i = 0; i < 45; i++) {
+      const a = Math.random() * 6.28, r = bone === "Head" ? 0.13 : 0.19;
+      put(bone, new THREE.ConeGeometry(0.012, 0.14, 3), i % 2 ? 0x6d7a3e : 0x9a8f58, Math.cos(a) * r, (bone === "Head" ? 0.14 : 0) + Math.random() * 0.06, Math.sin(a) * r * 0.8);
+    }
+  });
+}
+
+// ===== أرض طبيعية: رمال/ثلج/عشب + كثبان + صخور =====
+const GROUND = { sand: ["#a9834e", [1, 3, 5, 9, 11]], snow: ["#e9eef2", [4, 7, 14]], grass: ["#66753c", [13]] };
+export const groundKind = (stage) => Object.keys(GROUND).find((k) => GROUND[k][1].includes(stage));
+function naturalGround({ group, half }, stage) {
+  const kind = groundKind(stage);
+  if (!kind) return;
+  const base = GROUND[kind][0], n = 256;
+  const canvas = (paint) => {
+    const c = document.createElement("canvas"); c.width = c.height = n; paint(c.getContext("2d"));
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(half / 5, half / 5); return t;
+  };
+  const map = canvas((x) => {
+    x.fillStyle = base; x.fillRect(0, 0, n, n);
+    for (let i = 0; i < 9000; i++) { x.fillStyle = i % 2 ? "#0000001c" : "#ffffff26"; x.fillRect(Math.random() * n, Math.random() * n, 1.5, 1.5); }
+  });
+  map.colorSpace = THREE.SRGBColorSpace;
+  const ripples = canvas((x) => {
+    const img = x.createImageData(n, n);
+    for (let py = 0; py < n; py++) for (let px = 0; px < n; px++) {
+      const u = (px / n) * 6.283, v = (py / n) * 6.283, slope = Math.cos(v * 9 + Math.sin(u * 2) * 2);
+      img.data.set([128 + Math.cos(u * 2) * slope * 25, 128 + slope * 55, 235, 255], (py * n + px) * 4);
+    }
+    x.putImageData(img, 0, 0);
+  });
+  const mat = new THREE.MeshStandardMaterial({ map, normalMap: ripples, normalScale: new THREE.Vector2(0.6, 0.6), roughness: kind === "snow" ? 0.6 : 1 });
+  group.traverse((o) => { if (o.name === "floor_main") o.material = mat; });
+  // كثبان خارج الأسوار
+  const dunes = new THREE.PlaneGeometry(half * 7, half * 7, 90, 90).rotateX(-Math.PI / 2);
+  const p = dunes.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), out = Math.max(Math.abs(x), Math.abs(z)) - half - 4;
+    p.setY(i, out <= 0 ? -0.5 : Math.min(out / 12, 1) * (5 + Math.sin(x * 0.07 + Math.sin(z * 0.05) * 2) * 3.5 + Math.sin(z * 0.13) * 1.5) - 0.5);
+  }
+  dunes.computeVertexNormals();
+  group.add(new THREE.Mesh(dunes, new THREE.MeshStandardMaterial({ color: base, roughness: 1 })));
+  const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.5), new THREE.MeshStandardMaterial({ color: kind === "snow" ? 0xaab4bd : 0x8f7655, roughness: 1, flatShading: true }), 90);
+  const d = new THREE.Object3D();
+  for (let i = 0; i < 90; i++) {
+    const t = (Math.random() - 0.5) * half * 2, edge = (half - 1.6 - Math.random()) * (i % 2 ? 1 : -1);
+    d.position.set(i % 4 < 2 ? t : edge, 0.1, i % 4 < 2 ? edge : t);
+    d.rotation.set(Math.random() * 3, Math.random() * 3, 0); d.scale.set(0.5 + Math.random(), 0.3 + Math.random() * 0.6, 0.5 + Math.random());
+    d.updateMatrix(); rocks.setMatrixAt(i, d.matrix);
+  }
+  rocks.castShadow = rocks.receiveShadow = true; group.add(rocks);
+  const ring = group.getObjectByName("ring"); if (ring) ring.visible = false;
 }

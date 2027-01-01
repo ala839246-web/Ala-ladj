@@ -227,6 +227,7 @@ export function buildStageMap(stageNum, textures, matsOut) {
   const horizonColor = new THREE.Color(theme.fog).multiplyScalar(0.84).getHex();
   const ring = createHorizonRing(horizonColor);
   ring.scale.set(size / 70, 1, size / 70);
+  ring.name = "ring";
   group.add(ring);
   return { group, colliders, meshes, spawns, theme, half: size / 2 };
 }

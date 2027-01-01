@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { enhanceOperator, setupGraphics, decorateMap, loadSoldier, attachSoldier, updateSoldier, createPreview, LANDMARKS, drawTopView, EXTRA_WEAPONS, dressGun, killBoard, nameTag } from "./upgrade.js?v=20";
+import { enhanceOperator, setupGraphics, decorateMap, loadSoldier, attachSoldier, updateSoldier, createPreview, LANDMARKS, drawTopView, EXTRA_WEAPONS, dressGun, killBoard, nameTag, NEW_LOOKS } from "./upgrade.js?v=21";
 import { SoundEngine } from "./audio.js";
 import {
   createSandstoneTexture,
@@ -9,7 +9,7 @@ import {
   createDoorTexture,
   getOperatorSkinPack,
 } from "./textures.js";
-import { STAGE_THEMES, buildStageMap } from "./maps.js?v=19";
+import { STAGE_THEMES, buildStageMap } from "./maps.js?v=21";
 import { loadRealSky, loadPBR, createContactShadow } from "./realism.js";
 import { WEAPONS, GRENADE_SHOP, ENEMY_WEAPONS, buildWeaponViewmodel, buildEnemyWeaponModel } from "./weapons.js";
 
@@ -118,7 +118,7 @@ const DIFFICULTIES = {
 };
 let selectedDiff = "med";
 let selectedStage = 1;
-let selectedCharIdx = 5; // Female CT default
+let selectedCharIdx = 14; // Female CT default
 
 // --- Player & Arsenal State ---
 const player = {
@@ -291,10 +291,13 @@ for (const id of ["start-btn", "restart-btn", "btn-host", "btn-join"]) document.
 function showPreview() {
   if (preview) preview(selectedCharIdx, dressGun(buildEnemyWeaponModel(curWeapon().proto || curWeapon().id), curWeapon().id, 1.2));
 }
-["ظل", "صقر", "ذئب", "نمر", "عاصفة", "رعد", "زومبي", "هيكل عظمي"].forEach((name, i) => {
+const charGrid = document.getElementById("char-grid");
+charGrid.innerHTML = "";
+[14, 15, 16, 17, 18, 7, 13].forEach((id) => {
   const b = document.createElement("button");
-  b.className = "char-btn"; b.dataset.char = i + 6; b.textContent = name;
-  document.getElementById("char-grid").appendChild(b);
+  b.className = "char-btn" + (id === 14 ? " active" : ""); b.dataset.char = id;
+  b.textContent = NEW_LOOKS[id]?.name || (id === 7 ? "صقر" : "هيكل عظمي");
+  charGrid.appendChild(b);
 });
 const stageGridEl = document.getElementById("stage-grid");
 const stagePreviewEl = document.getElementById("stage-preview");
@@ -368,6 +371,7 @@ async function initAssets() {
     operatorTemplates.forEach(enhanceOperator);
     await loadSoldier(loader);
     operatorTemplates.push(...operatorTemplates, operatorTemplates[0], operatorTemplates[1]);
+    operatorTemplates.push(...operatorTemplates.slice(0, 5));
     preview = createPreview(document.getElementById("char-grid"));
     akTemplate = rifleGltf.scene;
 
@@ -1156,7 +1160,7 @@ function updateAdaptiveQuality(dt) {
   if (fpsTimer >= 1.0) {
     const fps = Math.round(fpsFrames / fpsTimer);
     fpsFrames = 0; fpsTimer = 0;
-    fpsBadge.textContent = `${fps} FPS · v20`;
+    fpsBadge.textContent = `${fps} FPS · v21`;
     if (fps < 36 && qualityLevel > 0) { qualityLevel--; renderer.setPixelRatio(0.9); renderer.setSize(window.innerWidth, window.innerHeight); }
   }
 }
