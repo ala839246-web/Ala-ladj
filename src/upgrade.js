@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { buildDetailedAK47, buildDetailedM4 } from "./weapons.js";
 
 // خامة قماش منسوج (normal map) تُولَّد برمجياً
 function fabricNormal() {
@@ -15,57 +16,8 @@ function fabricNormal() {
   return t;
 }
 
-// يحوّل كل جزء مربع إلى شكل عضوي: رأس بيضوي، أطراف كبسولية
-function smooth(o) {
-  const g = o.geometry; g.computeBoundingBox();
-  const s = g.boundingBox.getSize(new THREE.Vector3()), c = g.boundingBox.getCenter(new THREE.Vector3());
-  const thin = Math.min(s.x, s.y, s.z);
-  let n;
-  if (/^head_(skin|mask)/.test(o.name)) n = new THREE.SphereGeometry(0.5, 24, 16).scale(s.x * 1.08, s.y * 1.08, s.z * 1.08);
-  else if (s.y >= Math.min(s.x, s.z) && thin > 0.04) {
-    const r = Math.min(s.x, s.z) / 2;
-    n = new THREE.CapsuleGeometry(r, Math.max(s.y - 1.5 * r, 0.01), 6, 16);
-    n.computeBoundingBox();
-    n.scale(s.x / (2 * r), s.y * 1.06 / (n.boundingBox.max.y * 2), s.z / (2 * r));
-  } else n = new RoundedBoxGeometry(s.x, s.y, s.z, 3, thin * 0.45);
-  return n.translate(c.x, c.y, c.z);
-}
-
-// ===== الشخصيات: حواف ناعمة + PBR + معدات تكتيكية + فرو =====
-export function enhanceOperator(model, idx) {
-  const weave = fabricNormal();
-  let head = null, body = null;
-  model.traverse((o) => {
-    if (o.name === "head") head = o;
-    if (o.name === "upper_body") body = o;
-    if (!o.isMesh) return;
-    o.castShadow = o.receiveShadow = true;
-    if (/shirt|pants|vest/.test(o.material.name)) { o.material.normalMap = weave; o.material.normalScale = new THREE.Vector2(0.5, 0.5); }
-    o.geometry = smooth(o);
-  });
-  const add = (parent, name, geo, color, rough, metal, x, y, z) => {
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }));
-    m.name = name; m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
-  };
-  if (head && idx % 2 === 0) {
-    add(head, "head_helmet", new THREE.SphereGeometry(0.162, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), 0x3d4535, 0.55, 0.3, 0, 0.055, 0);
-    add(head, "head_goggle", new RoundedBoxGeometry(0.21, 0.055, 0.035, 2, 0.015), 0x101820, 0.08, 0.9, 0, 0.03, 0.145);
-  }
-  if (body && idx === 2) furCollar(body); // الشخصية القطبية
-}
-
-function furCollar(parent) {
-  const geo = new THREE.ConeGeometry(0.009, 0.085, 3).translate(0, 0.042, 0);
-  const fur = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xd9d2c3, roughness: 1 }), 220);
-  const d = new THREE.Object3D();
-  for (let i = 0; i < 220; i++) {
-    const a = Math.random() * Math.PI * 2;
-    d.position.set(Math.cos(a) * 0.15, 0.54 + Math.random() * 0.05, Math.sin(a) * 0.12);
-    d.rotation.set(Math.sin(a) * 1.1, Math.random(), -Math.cos(a) * 1.1);
-    d.updateMatrix(); fur.setMatrixAt(i, d.matrix);
-  }
-  fur.name = "fur"; parent.add(fur);
-}
+// تم إلغاء الشخصيات المكعبة نهائياً — كل الشخصيات الآن ملفات GLB حقيقية ومتحركة
+export function enhanceOperator() { /* no-op */ }
 
 // ===== Inverse Kinematics للأرجل =====
 const L1 = 0.43, L2 = 0.4;
@@ -158,45 +110,231 @@ export function decorateMap(built, stage) {
   group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !o.name.startsWith("floor")) o.castShadow = true; if (o.isMesh) o.receiveShadow = true; });
 }
 
-// ===== جندي GLB بهيكل عظمي وحركات حقيقية =====
-let soldierGltf = null;
-export async function loadSoldier(loader) {
-  soldierGltf = await loader.loadAsync("./assets/models/soldier.glb");
+// ===== 6 شخصيات GLB حقيقية ومتحركة مع تمييز فرق CS 1.6 عبر العظام =====
+export const OPERATOR_CONFIGS = [
+  // [index, id, file, team, label, clothTint, accentHex, gunType]
+  { id: "phoenix",   file: "op_phoenix.glb",   team: "T",  label: "Phoenix",   tint: 0x8b8054, accent: 0xc81e1e, gun: "ak47" },
+  { id: "leet",      file: "op_leet.glb",      team: "CT", label: "Leet",      tint: 0x161b26, accent: 0x38bdf8, gun: "m4a1" },
+  { id: "arctic",    file: "op_arctic.glb",    team: "CT", label: "Arctic",    tint: 0x1e304d, accent: 0x38bdf8, gun: "m4a1" },
+  { id: "guerilla",  file: "op_guerilla.glb",  team: "T",  label: "Guerilla",  tint: 0x5c6b3d, accent: 0xdc2626, gun: "ak47" },
+  { id: "female_t",  file: "op_female_t.glb",  team: "T",  label: "مقاتلة T",  tint: 0x7c744c, accent: 0xb91c1c, gun: "ak47" },
+  { id: "female_ct", file: "op_female_ct.glb", team: "CT", label: "عميلة CT",  tint: 0x22324d, accent: 0x60a5fa, gun: "m4a1" },
+];
+
+const operatorGltfs = {};
+let fallbackSoldierGltf = null;
+
+function normBoneName(n) {
+  return (n || "").replace(/[:_\s]/g, "").toLowerCase();
 }
-const TINTS = [0xffffff, 0xd9b38c, 0x9fb4d0, 0xa9c08a, 0xc79a9a, 0xffffff, 0x70757d, 0xe8c45a, 0x6fb7c9, 0xb58ad6, 0xff8a5c, 0x8fd18f];
+
+export function findBone(root, targetName) {
+  const target = normBoneName(targetName);
+  let found = null;
+  root.traverse((o) => {
+    if (found) return;
+    if (o.isBone || o.type === "Bone") {
+      if (normBoneName(o.name) === target) found = o;
+    }
+  });
+  if (!found) {
+    root.traverse((o) => {
+      if (found) return;
+      if (normBoneName(o.name) === target) found = o;
+    });
+  }
+  return found;
+}
+
+function findAnimClip(animations, names) {
+  if (!animations || !animations.length) return null;
+  for (const want of names) {
+    const wl = want.toLowerCase();
+    const hit = animations.find((a) => a.name.toLowerCase() === wl);
+    if (hit) return hit;
+  }
+  for (const want of names) {
+    const wl = want.toLowerCase();
+    const hit = animations.find((a) => a.name.toLowerCase().includes(wl));
+    if (hit) return hit;
+  }
+  return null;
+}
+
+export async function loadSoldier(loader) {
+  const results = await Promise.allSettled(
+    OPERATOR_CONFIGS.map((cfg) =>
+      loader.loadAsync(`./assets/models/operators/${cfg.file}?v=22`).then((gltf) => {
+        operatorGltfs[cfg.id] = gltf;
+      })
+    )
+  );
+  try {
+    fallbackSoldierGltf = await loader.loadAsync("./assets/models/soldier.glb?v=22");
+  } catch {
+    fallbackSoldierGltf = Object.values(operatorGltfs)[0] || null;
+  }
+  return results;
+}
+
+function attachTeamHeadGear(body, cfg) {
+  const headBone = findBone(body, "mixamorigHead") || findBone(body, "Head");
+  if (!headBone) return;
+  body.updateWorldMatrix(true, true);
+  const ws = headBone.getWorldScale(new THREE.Vector3());
+  const k = ws.x > 0.0001 ? 1 / ws.x : 1;
+
+  const gear = new THREE.Group();
+  gear.name = cfg.team === "T" ? "t_headgear" : "ct_headgear";
+  gear.scale.setScalar(k);
+
+  if (cfg.team === "T") {
+    // T team: Red cap + bandana wrapped around head bone
+    const redMat = new THREE.MeshStandardMaterial({ color: cfg.accent, roughness: 0.72, metalness: 0.05 });
+    const darkRed = new THREE.MeshStandardMaterial({ color: 0x8b1111, roughness: 0.8 });
+    const capCrown = new THREE.Mesh(new THREE.SphereGeometry(0.118, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.54), redMat);
+    capCrown.position.set(0, 0.115, 0.0);
+    capCrown.castShadow = true;
+    gear.add(capCrown);
+    // Red bandana band around forehead
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.110, 0.018, 8, 22), redMat);
+    band.rotation.x = Math.PI / 2;
+    band.position.set(0, 0.105, 0.0);
+    gear.add(band);
+    // Cap visor (points forward)
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.112, 0.012, 16, 1, false, -Math.PI * 0.35, Math.PI * 0.7), darkRed);
+    brim.position.set(0, 0.102, 0.075);
+    brim.rotation.x = 0.08;
+    gear.add(brim);
+    // Bandana knot tail at back
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.12, 6), darkRed);
+    tail.position.set(0, 0.08, -0.12);
+    tail.rotation.x = -1.9;
+    gear.add(tail);
+  } else {
+    // CT team: Tactical helmet + goggles on head bone
+    const helmMat = new THREE.MeshStandardMaterial({ color: 0x162235, roughness: 0.45, metalness: 0.32 });
+    const goggleFrame = new THREE.MeshStandardMaterial({ color: 0x0b1018, roughness: 0.55, metalness: 0.4 });
+    const lensMat = new THREE.MeshStandardMaterial({ color: cfg.accent, roughness: 0.12, metalness: 0.90, emissive: cfg.accent, emissiveIntensity: 0.18 });
+    // Helmet dome
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.132, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), helmMat);
+    dome.position.set(0, 0.11, -0.005);
+    dome.castShadow = true;
+    gear.add(dome);
+    // Helmet rim flare
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.128, 0.012, 8, 22), goggleFrame);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(0, 0.105, -0.005);
+    gear.add(rim);
+    // Tactical goggles resting on helmet front
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.050, 0.036), goggleFrame);
+    frame.position.set(0, 0.105, 0.122);
+    gear.add(frame);
+    const lensL = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.034, 0.016), lensMat);
+    lensL.position.set(-0.038, 0.105, 0.138);
+    gear.add(lensL);
+    const lensR = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.034, 0.016), lensMat);
+    lensR.position.set(0.038, 0.105, 0.138);
+    gear.add(lensR);
+  }
+
+  headBone.add(gear);
+}
+
+function attachRightHandWeapon(body, cfg) {
+  const handBone = findBone(body, "mixamorigRightHand") || findBone(body, "RightHand");
+  if (!handBone) return null;
+  body.updateWorldMatrix(true, true);
+  const ws = handBone.getWorldScale(new THREE.Vector3());
+  const k = ws.x > 0.0001 ? 1 / ws.x : 1;
+
+  const rifle = cfg.gun === "ak47" ? buildDetailedAK47(0.95) : buildDetailedM4(0.95);
+  rifle.name = cfg.team === "T" ? "bone_ak47" : "bone_m4a1";
+  const holder = new THREE.Group();
+  holder.scale.setScalar(k);
+  // Orient weapon naturally in right hand pointing forward along soldier gaze
+  rifle.rotation.set(-Math.PI * 0.45, 0, Math.PI * 0.5);
+  rifle.position.set(0.02, 0.12, 0.05);
+  holder.add(rifle);
+  handBone.add(holder);
+  return holder;
+}
+
 export function attachSoldier(e) {
-  if (!soldierGltf) return e;
-  const body = cloneSkinned(soldierGltf.scene);
+  const rawIdx = (e.look ?? e.id ?? 0);
+  const cfg = OPERATOR_CONFIGS[((rawIdx % OPERATOR_CONFIGS.length) + OPERATOR_CONFIGS.length) % OPERATOR_CONFIGS.length];
+  const gltf = operatorGltfs[cfg.id] || fallbackSoldierGltf;
+  if (!gltf) return e;
+
+  const body = cloneSkinned(gltf.scene);
   body.traverse((o) => {
     if (!o.isMesh) return;
-    o.material = o.material.clone(); o.material.color.setHex(TINTS[(e.look ?? e.id) % TINTS.length]);
-    o.castShadow = true; o.frustumCulled = false;
+    o.material = o.material.clone();
+    // Apply CS 1.6 team clothing color (T: khaki/olive, CT: navy/black)
+    o.material.color.setHex(cfg.tint);
+    if (o.material.roughness !== undefined) o.material.roughness = 0.78;
+    if (o.material.metalness !== undefined) o.material.metalness = cfg.team === "CT" ? 0.18 : 0.06;
+    o.castShadow = true;
+    o.receiveShadow = true;
+    o.frustumCulled = false;
   });
-  const look = e.look ?? [14, 15, 16, 13, 17, 7, 18, 14, 15, 17][e.id % 10];
-  if (look === 12 || look === 13) monster(body, look);
-  if (NEW_LOOKS[look]) outfit(body, look);
-  const pivot = new THREE.Group(), mixer = new THREE.AnimationMixer(body);
-  body.rotation.y = Math.PI; // المجسم ينظر للخلف أصلاً
-  pivot.add(body);
-  const clip = (name) => mixer.clipAction(THREE.AnimationClip.findByName(soldierGltf.animations, name));
-  const idle = clip("Idle"), run = clip("Run");
-  idle.play(); run.play(); run.setEffectiveWeight(0);
-  e.model.visible = false;
-  e.gunModel.position.set(0.18, 1.25, 0.3); pivot.add(e.gunModel);
+
+  // Hide any legacy BoxGeometry character model
+  if (e.model) e.model.visible = false;
+
+  const pivot = new THREE.Group();
+  const bodyWrap = new THREE.Group();
+  // Soldier.glb faces -Z natively, Xbot.glb faces +Z natively -> align both forward
+  body.rotation.y = cfg.team === "T" ? Math.PI : 0;
+  bodyWrap.add(body);
+  pivot.add(bodyWrap);
+
+  // Normalize exact height = 1.82m and feet on ground (min.y = 0)
+  bodyWrap.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(bodyWrap);
+  const rawHeight = box.max.y - box.min.y;
+  if (rawHeight > 0.01) {
+    const s = 1.82 / rawHeight;
+    bodyWrap.scale.setScalar(s);
+    bodyWrap.updateMatrixWorld(true);
+    const box2 = new THREE.Box3().setFromObject(bodyWrap);
+    bodyWrap.position.y -= box2.min.y;
+  }
+
+  // Attach CS 1.6 team headgear & rifle directly onto skeleton bones
+  attachTeamHeadGear(body, cfg);
+  const boneGun = attachRightHandWeapon(body, cfg);
+
+  // AnimationMixer: supports both Soldier (Idle/Run/Walk) and Xbot (idle/run/walk)
+  const mixer = new THREE.AnimationMixer(body);
+  const idleClip = findAnimClip(gltf.animations, ["idle", "Idle"]);
+  const runClip = findAnimClip(gltf.animations, ["run", "Run", "walk", "Walk"]);
+  const idle = idleClip ? mixer.clipAction(idleClip) : null;
+  const run = runClip ? mixer.clipAction(runClip) : null;
+  if (idle) { idle.play(); idle.setEffectiveWeight(1); }
+  if (run) { run.play(); run.setEffectiveWeight(0); }
+
+  if (e.gunModel) {
+    // Keep invisible muzzle/flash anchor aligned with soldier front
+    e.gunModel.position.set(0.10, 0.0, 0.0);
+    pivot.add(e.gunModel);
+  }
   e.group.add(pivot);
-  e.soldier = { body, pivot, mixer, idle, run, blend: 0, last: e.pos.clone() };
+  e.team = cfg.team;
+  e.soldier = { body, bodyWrap, pivot, mixer, idle, run, boneGun, cfg, blend: 0, last: e.pos.clone() };
   return e;
 }
+
 export function updateSoldier(e, dt) {
   const s = e.soldier;
   if (!s || !e.alive) return;
   const moving = Math.hypot(e.pos.x - s.last.x, e.pos.z - s.last.z) > 0.002;
   s.last.copy(e.pos);
   s.blend = THREE.MathUtils.lerp(s.blend, moving ? 1 : 0, Math.min(1, dt * 10));
-  s.run.setEffectiveWeight(s.blend); s.idle.setEffectiveWeight(1 - s.blend);
-  s.pivot.rotation.y = e.model.rotation.y;
+  if (s.run) s.run.setEffectiveWeight(s.blend);
+  if (s.idle) s.idle.setEffectiveWeight(1 - s.blend);
+  if (e.model) s.pivot.rotation.y = e.model.rotation.y;
   s.mixer.update(dt);
-  holdGun(e);
 }
 
 // ===== إعادة تصميم الساحة: شوارع مبلطة + أعمدة إنارة + حواجز =====
@@ -247,11 +385,9 @@ function reach(body, side, target) {
   }
 }
 export function holdGun(e) {
-  const { pivot, body } = e.soldier;
-  e.gunModel.position.set(0.1, 1.27, 0.33);
-  pivot.updateWorldMatrix(true, true);
-  reach(body, "Right", pivot.localToWorld(new THREE.Vector3(0.12, 1.22, 0.22)));
-  reach(body, "Left", pivot.localToWorld(new THREE.Vector3(0.04, 1.23, 0.46)));
+  // Weapons are now parented directly to mixamorigRightHand bone, so they move automatically with the animation.
+  if (!e?.soldier?.pivot) return;
+  e.soldier.pivot.updateWorldMatrix(true, true);
 }
 
 // ===== معاينة الشخصية والسلاح =====
@@ -273,7 +409,7 @@ export function createPreview(anchor) {
   requestAnimationFrame(loop);
   return (id, gun) => {
     if (e) scene.remove(e.group);
-    e = attachSoldier({ id, look: id, group: new THREE.Group(), model: new THREE.Group(), gunModel: gun, pos: new THREE.Vector3() });
+    e = attachSoldier({ id, look: id, group: new THREE.Group(), model: new THREE.Group(), gunModel: null, pos: new THREE.Vector3() });
     scene.add(e.group);
   };
 }

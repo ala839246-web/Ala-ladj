@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { enhanceOperator, setupGraphics, decorateMap, loadSoldier, attachSoldier, updateSoldier, createPreview, LANDMARKS, drawTopView, EXTRA_WEAPONS, dressGun, killBoard, nameTag, NEW_LOOKS } from "./upgrade.js?v=21";
+import { enhanceOperator, setupGraphics, decorateMap, loadSoldier, attachSoldier, updateSoldier, createPreview, LANDMARKS, drawTopView, EXTRA_WEAPONS, dressGun, killBoard, nameTag, NEW_LOOKS } from "./upgrade.js?v=22";
 import { SoundEngine } from "./audio.js";
 import {
   createSandstoneTexture,
@@ -26,6 +26,17 @@ const mpOpenBtn = document.getElementById("mp-open-btn");
 const restartBtn = document.getElementById("restart-btn");
 const menuBtn = document.getElementById("menu-btn");
 const moneyBtn = document.getElementById("money-btn");
+const settingsBtn = document.getElementById("settings-btn");
+const settingsScreen = document.getElementById("settings-screen");
+const btnMute = document.getElementById("btn-mute");
+const volSlider = document.getElementById("vol-slider");
+const volVal = document.getElementById("vol-val");
+const sensSlider = document.getElementById("sens-slider");
+const sensVal = document.getElementById("sens-val");
+const settingsResume = document.getElementById("settings-resume");
+const settingsExit = document.getElementById("settings-exit");
+let gameSpeed = 1.0;
+let lookSensMult = 1.0;
 const slotBar = document.getElementById("slot-bar");
 const scopeOverlay = document.getElementById("scope-overlay");
 const loadingText = document.getElementById("loading-text");
@@ -118,7 +129,7 @@ const DIFFICULTIES = {
 };
 let selectedDiff = "med";
 let selectedStage = 1;
-let selectedCharIdx = 14; // Female CT default
+let selectedCharIdx = 5; // Female CT default
 
 // --- Player & Arsenal State ---
 const player = {
@@ -355,25 +366,16 @@ async function initAssets() {
       door: createDoorTexture(),
     };
 
-    const opFiles = [
-      "./assets/models/operators/op_phoenix.glb?v=11",
-      "./assets/models/operators/op_leet.glb?v=11",
-      "./assets/models/operators/op_arctic.glb?v=11",
-      "./assets/models/operators/op_guerilla.glb?v=11",
-      "./assets/models/operators/op_female_t.glb?v=11",
-      "./assets/models/operators/op_female_ct.glb?v=11",
-    ];
-    const [opGltfs, rifleGltf] = await Promise.all([
-      Promise.all(opFiles.map(loadGLB)),
-      loadGLB("./assets/models/ak47_viewmodel.glb"),
-    ]);
-    operatorTemplates = opGltfs.map((g) => g.scene);
-    operatorTemplates.forEach(enhanceOperator);
     await loadSoldier(loader);
-    operatorTemplates.push(...operatorTemplates, operatorTemplates[0], operatorTemplates[1]);
-    operatorTemplates.push(...operatorTemplates.slice(0, 5));
+    // Keep 6 empty group placeholders indexed by operator (zero BoxGeometry characters!)
+    operatorTemplates = Array.from({ length: 6 }, () => new THREE.Group());
     preview = createPreview(document.getElementById("char-grid"));
-    akTemplate = rifleGltf.scene;
+    try {
+      const rifleGltf = await loadGLB("./assets/models/ak47_viewmodel.glb");
+      akTemplate = rifleGltf.scene;
+    } catch {
+      akTemplate = null;
+    }
 
     muzzleFlash = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.032, 0),
@@ -566,7 +568,7 @@ function createHealthBar(weaponName = "") {
 }
 
 function buildEnemyEntity(idx, template, pos, maxHp, speed, isRemote = false) {
-  const model = template.clone(true);
+  const model = new THREE.Group(); // Zero BoxGeometry characters — real animated GLB attached below!
   const SKIN_THEMES = [
     { shirt: 0x991b1b, pants: 0x111827, vest: 0xf59e0b, headg: 0x0f172a, visor: 0xff2e2e }, // Crimson Striker
     { shirt: 0x0f172a, pants: 0x1e293b, vest: 0x22d3ee, headg: 0x020617, visor: 0x38bdf8 }, // Cyber Shadow
@@ -659,7 +661,7 @@ function buildEnemyEntity(idx, template, pos, maxHp, speed, isRemote = false) {
   }
 
   return attachSoldier({
-    id: idx, group, model, hpBar, legL, legR, kneeL, kneeR, upperBody, armL, armR, gunBaseY,
+    id: idx, look: (idx + round) % 6, group, model, hpBar, legL, legR, kneeL, kneeR, upperBody, armL, armR, gunBaseY,
     weapon: eWeapon, gunModel, baseArmRX, gunBaseZ, flashTimer: 0, recoilKick: 0, flinchTimer: 0, stepAccum: 0,
     pos: group.position, targetPos: pos.clone(), targetYaw: 0,
     radius: 0.48, hp: maxHp, maxHp, alive: true, isRemote,
@@ -1083,7 +1085,7 @@ function setupConnection(c) {
     mpStatusEl.textContent = "تم الاتصال! جاري بدء المباراة...";
     setTimeout(() => {
       mpScreen.classList.add("hidden"); startScreen.classList.add("hidden");
-      hudEl.classList.remove("hidden"); touchEl.classList.remove("hidden"); moneyBtn.classList.remove("hidden"); slotBar.classList.remove("hidden");
+      hudEl.classList.remove("hidden"); touchEl.classList.remove("hidden"); moneyBtn.classList.remove("hidden"); settingsBtn.classList.remove("hidden"); slotBar.classList.remove("hidden");
       isMultiplayer = true; round = selectedStage; scoreCT = 0; scoreT = 0; gameActive = true;
       myKills = 0; friendKills = 0;
       startRound();
@@ -1257,7 +1259,7 @@ canvas.addEventListener("mousedown", (e) => { if (!gameActive || !shopScreen.cla
 window.addEventListener("mouseup", (e) => { if (e.button === 0) player.firing = false; });
 window.addEventListener("mousemove", (e) => {
   if (document.pointerLockElement !== canvas) return;
-  const sens = player.ads ? 0.0013 : 0.0026;
+  const sens = (player.ads ? 0.0013 : 0.0026) * lookSensMult;
   player.yaw -= e.movementX * sens;
   player.pitch = Math.max(-1.25, Math.min(1.25, player.pitch - e.movementY * sens));
 });
@@ -1265,15 +1267,69 @@ window.addEventListener("mousemove", (e) => {
 function beginSolo() {
   audio.unlock(); audio.playIntroSting(); isMultiplayer = false;
   startScreen.classList.add("hidden"); endScreen.classList.add("hidden");
-  hudEl.classList.remove("hidden"); touchEl.classList.remove("hidden"); moneyBtn.classList.remove("hidden"); slotBar.classList.remove("hidden");
+  hudEl.classList.remove("hidden"); touchEl.classList.remove("hidden"); moneyBtn.classList.remove("hidden"); settingsBtn.classList.remove("hidden"); slotBar.classList.remove("hidden");
   round = selectedStage; scoreCT = 0; scoreT = 0; gameActive = true;
   startRound();
 }
 startBtn.onclick = beginSolo;
 restartBtn.onclick = () => { if (isMultiplayer) { endScreen.classList.add("hidden"); startRound(); } else { selectedStage = round; beginSolo(); } };
-menuBtn.onclick = () => { endScreen.classList.add("hidden"); startScreen.classList.remove("hidden"); moneyBtn.classList.add("hidden"); slotBar.classList.add("hidden"); };
+menuBtn.onclick = () => { endScreen.classList.add("hidden"); startScreen.classList.remove("hidden"); moneyBtn.classList.add("hidden"); settingsBtn.classList.add("hidden"); slotBar.classList.add("hidden"); hudEl.classList.add("hidden"); touchEl.classList.add("hidden"); };
 
 window.addEventListener("resize", () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+
+
+// --- Settings Modal (Audio, Game Speed, Sensitivity, Exit) ---
+settingsBtn.onclick = () => {
+  audio.unlock();
+  player.firing = false;
+  settingsScreen.classList.remove("hidden");
+  document.exitPointerLock?.();
+};
+settingsResume.onclick = () => {
+  settingsScreen.classList.add("hidden");
+};
+settingsExit.onclick = () => {
+  settingsScreen.classList.add("hidden");
+  gameActive = false;
+  player.firing = false;
+  clearRoundEntities();
+  document.exitPointerLock?.();
+  hudEl.classList.add("hidden");
+  touchEl.classList.add("hidden");
+  moneyBtn.classList.add("hidden");
+  settingsBtn.classList.add("hidden");
+  slotBar.classList.add("hidden");
+  scopeOverlay.classList.add("hidden");
+  endScreen.classList.add("hidden");
+  startScreen.classList.remove("hidden");
+};
+volSlider.oninput = () => {
+  const v = Number(volSlider.value);
+  volVal.textContent = v + "%";
+  audio.unlock();
+  audio.setVolume(v / 100);
+  if (v > 0 && audio.muted) {
+    audio.setMuted(false);
+    btnMute.textContent = "🔊 مفعّل";
+  }
+};
+btnMute.onclick = () => {
+  audio.unlock();
+  const nextMuted = !audio.muted;
+  audio.setMuted(nextMuted);
+  btnMute.textContent = nextMuted ? "🔇 مكتوم" : "🔊 مفعّل";
+};
+document.querySelectorAll("#speed-row .speed-btn").forEach((b) => {
+  b.onclick = () => {
+    gameSpeed = parseFloat(b.dataset.speed) || 1.0;
+    document.querySelectorAll("#speed-row .speed-btn").forEach((x) => x.classList.remove("active"));
+    b.classList.add("active");
+  };
+});
+sensSlider.oninput = () => {
+  lookSensMult = parseFloat(sensSlider.value) || 1.0;
+  sensVal.textContent = lookSensMult.toFixed(1) + "×";
+};
 
 // --- Main Loop ---
 let lastTime = performance.now();
@@ -1283,7 +1339,8 @@ function animate(now) {
   lastTime = now;
   updateAdaptiveQuality(dt);
 
-  if (gameActive && shopScreen.classList.contains("hidden")) {
+  if (gameActive && shopScreen.classList.contains("hidden") && settingsScreen.classList.contains("hidden")) {
+    const gdt = dt * gameSpeed;
     let moveX = joy.dx, moveZ = joy.dy;
     if (keys["KeyW"] || keys["ArrowUp"]) moveZ -= 1;
     if (keys["KeyS"] || keys["ArrowDown"]) moveZ += 1;
@@ -1293,7 +1350,7 @@ function animate(now) {
 
     const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
     const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
-    const speed = player.ads ? 4.4 : 7.4;
+    const speed = player.ads ? 3.8 : 5.8;
 
     const px = player.pos.x, pz = player.pos.z;
     const targetVx = (forward.x * -moveZ + right.x * moveX) * speed;
@@ -1301,8 +1358,8 @@ function animate(now) {
     const accel = Math.min(1, dt * 14);
     player.vel.x += (targetVx - player.vel.x) * accel;
     player.vel.z += (targetVz - player.vel.z) * accel;
-    player.pos.x += player.vel.x * dt;
-    player.pos.z += player.vel.z * dt;
+    player.pos.x += player.vel.x * gdt;
+    player.pos.z += player.vel.z * gdt;
     player.vel.y -= 19.5 * dt; player.pos.y += player.vel.y * dt;
     if (player.pos.y <= 0) { player.pos.y = 0; player.vel.y = 0; player.grounded = true; }
 
@@ -1365,7 +1422,7 @@ function animate(now) {
       netTimer += dt;
       if (netTimer >= 0.05) { netTimer = 0; sendNet({ t: "pos", x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw + Math.PI }); }
     }
-    if (!roundTransition) { updateEnemies(dt); enemies.forEach((e) => updateSoldier(e, dt)); }
+    if (!roundTransition) { updateEnemies(gdt); enemies.forEach((e) => updateSoldier(e, gdt)); }
     updateGrenades(dt); drawRadar();
   }
 
