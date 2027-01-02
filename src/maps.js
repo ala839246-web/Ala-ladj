@@ -3,11 +3,11 @@ import * as THREE from "three";
 
 // 10 distinct visual themes for the 10 WFC-generated arenas
 export const STAGE_THEMES = [
-  { id: 1,  name: "ميدان الرمال",       sky: 0x6ba7dc, fog: 0xd8c9a8, wall: 0xffffff, floor: 0xffffff, trim: 0xbfa57d, count: 3, hp: 90,  speed: 2.6, acc: 0.25 },
-  { id: 2,  name: "أزقة الطين",     sky: 0x7aa4d6, fog: 0xd4b698, wall: 0xd9a07c, floor: 0xcab296, trim: 0x8f5b3c, count: 3, hp: 100, speed: 2.8, acc: 0.28 },
-  { id: 3,  name: "المعبد القديم",       sky: 0x64888a, fog: 0x99b3a8, wall: 0x8da088, floor: 0x7e8d76, trim: 0x566450, count: 4, hp: 105, speed: 2.9, acc: 0.30 },
+  { id: 1,  name: "ساحة Dust2",       sky: 0x6ba7dc, fog: 0xd8c9a8, wall: 0xffffff, floor: 0xffffff, trim: 0xbfa57d, count: 3, hp: 90,  speed: 2.6, acc: 0.25 },
+  { id: 2,  name: "أزقة Inferno",     sky: 0x7aa4d6, fog: 0xd4b698, wall: 0xd9a07c, floor: 0xcab296, trim: 0x8f5b3c, count: 3, hp: 100, speed: 2.8, acc: 0.28 },
+  { id: 3,  name: "معبد Aztec",       sky: 0x64888a, fog: 0x99b3a8, wall: 0x8da088, floor: 0x7e8d76, trim: 0x566450, count: 4, hp: 105, speed: 2.9, acc: 0.30 },
   { id: 4,  name: "قاعدة الثلج",      sky: 0xaad0ee, fog: 0xddeaf5, wall: 0xdce6f0, floor: 0xeaf2f8, trim: 0x7c97b2, count: 4, hp: 115, speed: 3.1, acc: 0.34 },
-  { id: 5,  name: "سوق الواحة",     sky: 0x6ca1e0, fog: 0xe0c49a, wall: 0xe8c492, floor: 0xdcc098, trim: 0xa87d50, count: 5, hp: 120, speed: 3.2, acc: 0.36 },
+  { id: 5,  name: "أسواق Mirage",     sky: 0x6ca1e0, fog: 0xe0c49a, wall: 0xe8c492, floor: 0xdcc098, trim: 0xa87d50, count: 5, hp: 120, speed: 3.2, acc: 0.36 },
   { id: 6,  name: "الميناء الليلي",   sky: 0x1b2d4f, fog: 0x24344e, wall: 0x6b7c93, floor: 0x4b5563, trim: 0x334155, count: 5, hp: 130, speed: 3.4, acc: 0.40 },
   { id: 7,  name: "القلعة الحجرية",   sky: 0x8aa2b8, fog: 0xb0bcc4, wall: 0x8c8f94, floor: 0x787b80, trim: 0x4c4f54, count: 6, hp: 135, speed: 3.5, acc: 0.42 },
   { id: 8,  name: "المختبر العسكري",  sky: 0x5f7386, fog: 0x9ca9b5, wall: 0xb4bec7, floor: 0x88929b, trim: 0x42515f, count: 6, hp: 145, speed: 3.7, acc: 0.46 },

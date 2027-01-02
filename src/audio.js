@@ -3,6 +3,27 @@ export class SoundEngine {
   constructor() {
     this.ctx = null;
     this.noiseBuffer = null;
+    this.masterGain = null;
+    this.volume = 0.75;
+    this.muted = false;
+  }
+
+  get out() {
+    return this.masterGain || (this.ctx ? this.ctx.destination : null);
+  }
+
+  setVolume(v) {
+    this.volume = Math.max(0, Math.min(1, Number(v) || 0));
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.02);
+    }
+  }
+
+  setMuted(m) {
+    this.muted = !!m;
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.02);
+    }
   }
 
   unlock() {
@@ -10,6 +31,9 @@ export class SoundEngine {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       this.ctx = new AC();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = this.muted ? 0 : this.volume;
+      this.masterGain.connect(this.ctx.destination);
       const len = this.ctx.sampleRate * 0.5;
       this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const data = this.noiseBuffer.getChannelData(0);
@@ -32,7 +56,7 @@ export class SoundEngine {
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(gainVal, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
-    src.connect(filter).connect(gain).connect(this.ctx.destination);
+    src.connect(filter).connect(gain).connect(this.out);
     src.start(t);
     src.stop(t + duration);
   }
@@ -48,7 +72,7 @@ export class SoundEngine {
     osc.frequency.exponentialRampToValueAtTime(38 * pitch, t + 0.09);
     g.gain.setValueAtTime(volume, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
-    osc.connect(g).connect(this.ctx.destination);
+    osc.connect(g).connect(this.out);
     osc.start(t);
     osc.stop(t + 0.12);
     // Crisp crack
@@ -84,7 +108,7 @@ export class SoundEngine {
     osc.frequency.setValueAtTime(3400 + Math.random() * 600, t);
     g.gain.setValueAtTime(0.025, t);
     g.gain.exponentialRampToValueAtTime(0.0005, t + 0.045);
-    osc.connect(g).connect(this.ctx.destination);
+    osc.connect(g).connect(this.out);
     osc.start(t); osc.stop(t + 0.05);
   }
 
@@ -98,7 +122,7 @@ export class SoundEngine {
     osc.frequency.exponentialRampToValueAtTime(isHeadshot ? 620 : 320, t + (isHeadshot ? 0.09 : 0.04));
     g.gain.setValueAtTime(isHeadshot ? 0.28 : 0.12, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + (isHeadshot ? 0.11 : 0.05));
-    osc.connect(g).connect(this.ctx.destination);
+    osc.connect(g).connect(this.out);
     osc.start(t);
     osc.stop(t + 0.12);
   }
@@ -118,7 +142,7 @@ export class SoundEngine {
       osc.frequency.setValueAtTime(i === 3 ? 620 : 340 + i * 70, t + off);
       g.gain.setValueAtTime(0.11, t + off);
       g.gain.exponentialRampToValueAtTime(0.001, t + off + 0.05);
-      osc.connect(g).connect(this.ctx.destination);
+      osc.connect(g).connect(this.out);
       osc.start(t + off);
       osc.stop(t + off + 0.06);
     });
@@ -133,7 +157,7 @@ export class SoundEngine {
     osc.frequency.setValueAtTime(520, t);
     g.gain.setValueAtTime(0.08, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
-    osc.connect(g).connect(this.ctx.destination);
+    osc.connect(g).connect(this.out);
     osc.start(t);
     osc.stop(t + 0.035);
   }
@@ -152,7 +176,7 @@ export class SoundEngine {
     osc.frequency.exponentialRampToValueAtTime(22, t + 0.55);
     g.gain.setValueAtTime(0.45, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
-    osc.connect(g).connect(this.ctx.destination);
+    osc.connect(g).connect(this.out);
     osc.start(t);
     osc.stop(t + 0.62);
     this._noise(0.6, 480, 0.5, 0.42, "lowpass");
@@ -169,7 +193,7 @@ export class SoundEngine {
       osc.frequency.setValueAtTime(f, t);
       g.gain.setValueAtTime(0.14, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
-      osc.connect(g).connect(this.ctx.destination);
+      osc.connect(g).connect(this.out);
       osc.start(t);
       osc.stop(t + 0.36);
     });
@@ -186,7 +210,7 @@ export class SoundEngine {
     sub.frequency.exponentialRampToValueAtTime(42, t + 0.55);
     sg.gain.setValueAtTime(0.32, t);
     sg.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
-    sub.connect(sg).connect(this.ctx.destination);
+    sub.connect(sg).connect(this.out);
     sub.start(t); sub.stop(t + 0.68);
     [220, 261.6, 329.6, 440].forEach((freq, i) => {
       const osc = this.ctx.createOscillator();
@@ -197,7 +221,7 @@ export class SoundEngine {
       osc.frequency.setValueAtTime(freq, t + i * 0.045);
       g.gain.setValueAtTime(0.06, t + i * 0.045);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.6 + i * 0.08);
-      osc.connect(filt).connect(g).connect(this.ctx.destination);
+      osc.connect(filt).connect(g).connect(this.out);
       osc.start(t + i * 0.045); osc.stop(t + 0.72 + i * 0.08);
     });
     this._noise(0.18, 2200, 1.0, 0.09, "highpass");
@@ -213,7 +237,7 @@ export class SoundEngine {
       osc.frequency.setValueAtTime(freq, t + i * 0.065);
       g.gain.setValueAtTime(0.16, t + i * 0.065);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.16 + i * 0.065);
-      osc.connect(g).connect(this.ctx.destination);
+      osc.connect(g).connect(this.out);
       osc.start(t + i * 0.065); osc.stop(t + 0.18 + i * 0.065);
     });
   }
