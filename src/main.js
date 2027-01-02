@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { enhanceOperator, setupGraphics, decorateMap, loadSoldier, attachSoldier, updateSoldier, createPreview, LANDMARKS, drawTopView, EXTRA_WEAPONS, dressGun, killBoard, nameTag, NEW_LOOKS } from "./upgrade.js?v=22";
+import { enhanceOperator, setupGraphics, decorateMap, loadSoldier, attachSoldier, updateSoldier, createPreview, LANDMARKS, drawTopView, EXTRA_WEAPONS, dressGun, killBoard, nameTag, NEW_LOOKS } from "./upgrade.js?v=23";
 import { SoundEngine } from "./audio.js";
 import {
   createSandstoneTexture,

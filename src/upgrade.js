@@ -112,13 +112,13 @@ export function decorateMap(built, stage) {
 
 // ===== 6 شخصيات GLB حقيقية ومتحركة مع تمييز فرق CS 1.6 عبر العظام =====
 export const OPERATOR_CONFIGS = [
-  // [index, id, file, team, label, clothTint, accentHex, gunType]
-  { id: "phoenix",   file: "op_phoenix.glb",   team: "T",  label: "Phoenix",   tint: 0x8b8054, accent: 0xc81e1e, gun: "ak47" },
-  { id: "leet",      file: "op_leet.glb",      team: "CT", label: "Leet",      tint: 0x161b26, accent: 0x38bdf8, gun: "m4a1" },
-  { id: "arctic",    file: "op_arctic.glb",    team: "CT", label: "Arctic",    tint: 0x1e304d, accent: 0x38bdf8, gun: "m4a1" },
-  { id: "guerilla",  file: "op_guerilla.glb",  team: "T",  label: "Guerilla",  tint: 0x5c6b3d, accent: 0xdc2626, gun: "ak47" },
-  { id: "female_t",  file: "op_female_t.glb",  team: "T",  label: "مقاتلة T",  tint: 0x7c744c, accent: 0xb91c1c, gun: "ak47" },
-  { id: "female_ct", file: "op_female_ct.glb", team: "CT", label: "عميلة CT",  tint: 0x22324d, accent: 0x60a5fa, gun: "m4a1" },
+  // All operators now use the real uploaded player.glb (t_phoenix) with CS 1.6 team styling
+  { id: "phoenix",   file: "player.glb", team: "T",  label: "Phoenix",   tint: 0xffffff, accent: 0xc81e1e, gun: "ak47" },
+  { id: "leet",      file: "player.glb", team: "CT", label: "Leet",      tint: 0x7d96b8, accent: 0x38bdf8, gun: "m4a1" },
+  { id: "arctic",    file: "player.glb", team: "CT", label: "Arctic",    tint: 0x8aa2c4, accent: 0x38bdf8, gun: "m4a1" },
+  { id: "guerilla",  file: "player.glb", team: "T",  label: "Guerilla",  tint: 0xe6d9b8, accent: 0xdc2626, gun: "ak47" },
+  { id: "female_t",  file: "player.glb", team: "T",  label: "مقاتلة T",  tint: 0xf2e8cf, accent: 0xb91c1c, gun: "ak47" },
+  { id: "female_ct", file: "player.glb", team: "CT", label: "عميلة CT",  tint: 0x6b84a8, accent: 0x60a5fa, gun: "m4a1" },
 ];
 
 const operatorGltfs = {};
@@ -162,19 +162,12 @@ function findAnimClip(animations, names) {
 }
 
 export async function loadSoldier(loader) {
-  const results = await Promise.allSettled(
-    OPERATOR_CONFIGS.map((cfg) =>
-      loader.loadAsync(`./assets/models/operators/${cfg.file}?v=22`).then((gltf) => {
-        operatorGltfs[cfg.id] = gltf;
-      })
-    )
-  );
-  try {
-    fallbackSoldierGltf = await loader.loadAsync("./assets/models/soldier.glb?v=22");
-  } catch {
-    fallbackSoldierGltf = Object.values(operatorGltfs)[0] || null;
-  }
-  return results;
+  const gltf = await loader.loadAsync("./assets/models/player.glb?v=23");
+  OPERATOR_CONFIGS.forEach((cfg) => {
+    operatorGltfs[cfg.id] = gltf;
+  });
+  fallbackSoldierGltf = gltf;
+  return [{ status: "fulfilled" }];
 }
 
 function attachTeamHeadGear(body, cfg) {
@@ -285,7 +278,7 @@ export function attachSoldier(e) {
   const pivot = new THREE.Group();
   const bodyWrap = new THREE.Group();
   // Soldier.glb faces -Z natively, Xbot.glb faces +Z natively -> align both forward
-  body.rotation.y = cfg.team === "T" ? Math.PI : 0;
+  body.rotation.y = 0; // player.glb faces forward natively
   bodyWrap.add(body);
   pivot.add(bodyWrap);
 
@@ -307,8 +300,8 @@ export function attachSoldier(e) {
 
   // AnimationMixer: supports both Soldier (Idle/Run/Walk) and Xbot (idle/run/walk)
   const mixer = new THREE.AnimationMixer(body);
-  const idleClip = findAnimClip(gltf.animations, ["idle", "Idle"]);
-  const runClip = findAnimClip(gltf.animations, ["run", "Run", "walk", "Walk"]);
+  const idleClip = findAnimClip(gltf.animations, ["crouch_idle_loop", "idle", "Idle"]);
+  const runClip = findAnimClip(gltf.animations, ["walk_loop", "run", "Run", "walk", "Walk"]);
   const idle = idleClip ? mixer.clipAction(idleClip) : null;
   const run = runClip ? mixer.clipAction(runClip) : null;
   if (idle) { idle.play(); idle.setEffectiveWeight(1); }
