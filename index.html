@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0f1419" />
-  <title>CS 1.6 Mobile 3D — WFC Edition</title>
+  <title>Ala Tactical 3D — WFC Edition</title>
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
@@ -29,19 +29,6 @@
       background: rgba(0,0,0,0.55); padding: 4px 8px; border-radius: 8px;
       font-size: 11px; color: #9ee09e; direction: ltr;
     }
-    #settings-btn {
-      position: fixed; top: calc(env(safe-area-inset-top, 10px) + 46px); left: 104px;
-      pointer-events: auto; z-index: 20; border: 1px solid rgba(255,255,255,0.28);
-      background: rgba(15, 23, 42, 0.86); color: #fff; font-weight: 800; font-size: 16px;
-      width: 38px; height: 38px; border-radius: 10px; cursor: pointer;
-      display: flex; align-items: center; justify-content: center;
-    }
-    .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: #e2e8f0; padding: 4px 0; }
-    .setting-row input[type="range"] { flex: 1; accent-color: #f59e0b; }
-    .speed-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
-    .speed-btn { background: #1e293b; color: #cbd5e1; border: 1px solid #334155; border-radius: 8px; padding: 6px 4px; font-size: 12px; font-weight: 700; cursor: pointer; }
-    .speed-btn.active { background: #f59e0b; color: #0b0f14; border-color: #fbbf24; }
-    .danger-btn { background: linear-gradient(135deg, #dc2626, #991b1b); color: #fff; font-weight: 800; font-size: 14px; padding: 10px 18px; border: none; border-radius: 12px; cursor: pointer; }
     #money-btn {
       position: fixed; top: calc(env(safe-area-inset-top, 10px) + 46px); right: 10px;
       pointer-events: auto; z-index: 18; border: 1px solid rgba(74,222,128,0.5);
@@ -209,7 +196,6 @@
     </div>
   </div>
 
-  <button id="settings-btn" class="hidden" title="الإعدادات">⚙️</button>
   <button id="money-btn" class="hidden">🛒 متجر $16000</button>
   <div id="slot-bar" class="hidden">
     <button class="slot-btn active" id="slot-primary">AK-47</button>
@@ -231,7 +217,7 @@
 
   <!-- Start Screen -->
   <div id="start-screen" class="overlay">
-    <h1>CS 1.6 Mobile 3D</h1>
+    <h1>Ala Tactical 3D</h1>
 
     <div class="picker-card">
       <div class="picker-label">درجة الصعوبة:</div>
@@ -244,7 +230,7 @@
 
       <div class="picker-label" style="margin-top:2px;">اختر الساحة (15 خريطة WFC مختلفة):</div>
       <div class="stage-grid" id="stage-grid"></div>
-      <div id="stage-preview">المرحلة 1: ساحة Dust2</div>
+      <div id="stage-preview">المرحلة 1: ميدان الرمال</div>
 
       <div class="picker-label" style="margin-top:2px;">اختر شخصيتك:</div>
       <div class="char-grid" id="char-grid">
@@ -297,35 +283,6 @@
     </div>
   </div>
 
-  <!-- Settings Screen -->
-  <div id="settings-screen" class="overlay hidden">
-    <h1>⚙️ الإعدادات</h1>
-    <div class="picker-card">
-      <div class="picker-label">الصوت الطبيعي:</div>
-      <div class="setting-row">
-        <button id="btn-mute" class="small-btn" style="min-width:86px;">🔊 مفعّل</button>
-        <input id="vol-slider" type="range" min="0" max="100" value="75" />
-        <span id="vol-val" style="min-width:34px;text-align:left;direction:ltr;">75%</span>
-      </div>
-
-      <div class="picker-label" style="margin-top:6px;">سرعة اللعب:</div>
-      <div class="speed-row" id="speed-row">
-        <button class="speed-btn" data-speed="0.75">0.75× بطيء</button>
-        <button class="speed-btn active" data-speed="1">1.0× عادي</button>
-        <button class="speed-btn" data-speed="1.25">1.25× سريع</button>
-      </div>
-
-      <div class="picker-label" style="margin-top:6px;">حساسية التصويب:</div>
-      <div class="setting-row">
-        <input id="sens-slider" type="range" min="0.5" max="2.0" step="0.1" value="1.0" />
-        <span id="sens-val" style="min-width:34px;text-align:left;direction:ltr;">1.0×</span>
-      </div>
-
-      <button id="settings-resume" class="primary-btn" style="margin-top:8px;">متابعة اللعب</button>
-      <button id="settings-exit" class="danger-btn">خروج للقائمة الرئيسية</button>
-    </div>
-  </div>
-
   <div id="end-screen" class="overlay hidden">
     <h1 id="end-title">انتهت المعركة</h1>
     <p id="end-sub"></p>
@@ -335,8 +292,10 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=23"></script>
+  <script type="module" src="./src/main.js?v=23.1"></script>
+<!-- Weapon models CC BY 4.0: "Low-Poly AAC Honey Badger", "Low-Poly CS-06 Chang Feng", "Low-Poly CS/LR-14" by TastyTony (Sketchfab) -->
+<div style="position:fixed;bottom:2px;left:4px;z-index:1;font:9px sans-serif;color:#fff8;pointer-events:none">Weapon models: TastyTony, 3Dshim, zzzs570, nebula075, Long Nguyễn · CC BY 4.0</div>
 <div id="rotate">أدر الهاتف على جنبه للعب</div>
-<style>#start-screen,#shop-screen,#mp-screen,#settings-screen,#end-screen{overflow-y:auto;justify-content:safe center;touch-action:pan-y}#start-screen>*,#shop-screen>*,#mp-screen>*,#end-screen>*{flex-shrink:0}#rotate{display:none}@media (orientation:portrait){body:has(#hud:not(.hidden)) #rotate{display:flex;position:fixed;inset:0;z-index:999;background:#0b0f14;color:#fbbf24;align-items:center;justify-content:center;font-size:24px;font-weight:800}}</style>
+<style>#start-screen{background:#0f172a}#start-screen>div:not(button){width:min(94vw,760px)!important;max-width:none!important}#start-screen>button{width:min(94vw,760px)!important;max-width:none!important}#start-screen,#shop-screen,#mp-screen,#end-screen{overflow-y:auto;justify-content:safe center;touch-action:pan-y}#start-screen>*,#shop-screen>*,#mp-screen>*,#end-screen>*{flex-shrink:0}#rotate{display:none}@media (orientation:portrait){body:has(#hud:not(.hidden)) #rotate{display:flex;position:fixed;inset:0;z-index:999;background:#0b0f14;color:#fbbf24;align-items:center;justify-content:center;font-size:24px;font-weight:800}}</style>
 </body>
 </html>
